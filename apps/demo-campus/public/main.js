@@ -33,6 +33,8 @@ import { initCampusMapSystem } from '/packages/map-system/src/campus-map-ui.js';
 import { createActivityPinLayer } from '/packages/activities-system/src/activity-pin-layer.js';
 import { initCampusGameUI } from '/packages/community-system/client/campus-online-ui.js';
 import { installDomObserver, applyDomTranslations } from '/packages/community-system/client/i18n.js';
+import { isMobileTouchUI } from '/packages/art-engine/src/campus-keybinds.js';
+import { initTouchLayoutSystem } from '/packages/art-engine/src/campus-touch-layout.js';
 
 const TIME_PRESETS = {
   day: {
@@ -67,11 +69,12 @@ const VIEW_MODE_LIST = [
 ];
 
 async function boot() {
+  window.__CUSTOM_PAGE_TITLE__ = '三亚市第四中学 · 3D 水彩像素校园漫游';
   installDomObserver();
   applyDomTranslations();
 
   const params = new URLSearchParams(location.search);
-  const initialMap = (params.get('campus') || params.get('map') || 'starter-template').toLowerCase();
+  const initialMap = (params.get('campus') || params.get('map') || 'sanya-sizhong').toLowerCase();
 
   const viewport = document.getElementById('viewport') || document.body;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -111,6 +114,18 @@ async function boot() {
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minDistance = 4.5;
   controls.maxDistance = 420;
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+  renderer.domElement.style.touchAction = 'none';
+
+  // 触屏设备检测与自定义触控布局初始化（隐藏底栏 PC 键位提示，显示手机摇杆）
+  const syncTouchUiClass = () => {
+    const touchOn = isMobileTouchUI();
+    document.body.classList.toggle('is-touch-ui', touchOn);
+    document.body.classList.toggle('has-pc-bar', !touchOn);
+  };
+  syncTouchUiClass();
+  initTouchLayoutSystem();
+  window.addEventListener('resize', syncTouchUiClass);
 
   const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x7c7668, 0.96);
   scene.add(hemiLight);
@@ -153,6 +168,7 @@ async function boot() {
 
   let player = null;
   let campusMap = null;
+  let gameUI = null;
   const switcher = createCampusSwitcher({
     scene,
     onAfterSwitch: ({ id, world }) => {
@@ -173,7 +189,12 @@ async function boot() {
         const sp = world.defaultSpawn || { x: 0, y: 0.16, z: 36, yaw: Math.PI };
         player.teleport(sp.x, sp.z, sp.yaw ?? Math.PI);
         player.position.y = getUnifiedGroundY(sp.x, sp.z);
+        const off = Array.isArray(sp.camOff) && sp.camOff.length === 3 ? sp.camOff : [-34, 24, 42];
+        controls.target.set(sp.x, player.position.y + 1.2, sp.z);
+        activeCamera.position.set(sp.x + off[0], player.position.y + off[1], sp.z + off[2]);
+        controls.update();
       }
+      if (gameUI?.setActiveCampus) gameUI.setActiveCampus(id);
       glassEnvBaker.requestBake(180);
     },
   });
@@ -191,12 +212,177 @@ async function boot() {
   player.teleport(sp0.x, sp0.z, sp0.yaw ?? Math.PI);
   player.position.y = getUnifiedGroundY(sp0.x, sp0.z);
 
-  const keys = Object.create(null);
-  const clearMovementKeys = () => { for (const k of Object.keys(keys)) keys[k] = false; };
+  const keys = new Set();
+  const joyBaseEl = document.getElementById('joy-base');
+  const joyKnobEl = document.getElementById('joy-knob');
+  const mobileJumpBtn = document.getElementById('btn-m-interact');
+  let activeJoyTouchId = null;
+  let activeJoyMouse = false;
+
+  const resetTouchJoy = () => {
+    activeJoyTouchId = null;
+    activeJoyMouse = false;
+    player?.setTouchJoy?.(0, 0, 0, false, false);
+    if (joyBaseEl) {
+      joyBaseEl.classList.remove('active', 'running');
+    }
+    if (joyKnobEl) {
+      joyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  };
+
+  const updateTouchJoyFromClient = (clientX, clientY) => {
+    if (!joyBaseEl) return;
+    const rect = joyBaseEl.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = Math.max(24, rect.width * 0.42);
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxR);
+    const mag = Math.min(1, dist / maxR);
+    const nx = dist > 1e-3 ? dx / dist : 0;
+    const ny = dist > 1e-3 ? dy / dist : 0;
+    const kx = nx * clamped;
+    const ky = ny * clamped;
+    const active = mag > 0.10;
+    const running = mag >= 0.80;
+    if (joyKnobEl) {
+      joyKnobEl.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0px)`;
+    }
+    joyBaseEl.classList.add('active');
+    joyBaseEl.classList.toggle('running', running);
+    if (active) player?.clearMoveGoal?.();
+    player?.setTouchJoy?.(nx, ny, active ? mag : 0, running, active);
+  };
+
+  // 移动端左下角虚拟摇杆（多点触控安全：左手拖摇杆与右手单指转视角完全并行互不抢事件！）
+  if (joyBaseEl) {
+    joyBaseEl.addEventListener('touchstart', (e) => {
+      if (activeJoyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeJoyTouchId = t.identifier;
+      updateTouchJoyFromClient(t.clientX, t.clientY);
+    }, { passive: false });
+    window.addEventListener('touchmove', (e) => {
+      if (activeJoyTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeJoyTouchId) {
+          e.preventDefault();
+          updateTouchJoyFromClient(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+    const endJoyTouch = (e) => {
+      if (activeJoyTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeJoyTouchId) {
+          resetTouchJoy();
+          break;
+        }
+      }
+    };
+    window.addEventListener('touchend', endJoyTouch, { passive: true });
+    window.addEventListener('touchcancel', endJoyTouch, { passive: true });
+
+    // 兼容桌面调试/触控笔/鼠标直接拖拽摇杆
+    joyBaseEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeJoyMouse = true;
+      try { joyBaseEl.setPointerCapture(e.pointerId); } catch {}
+      updateTouchJoyFromClient(e.clientX, e.clientY);
+    });
+    joyBaseEl.addEventListener('pointermove', (e) => {
+      if (!activeJoyMouse || e.pointerType === 'touch') return;
+      e.preventDefault();
+      updateTouchJoyFromClient(e.clientX, e.clientY);
+    });
+    joyBaseEl.addEventListener('pointerup', (e) => {
+      if (activeJoyMouse && e.pointerType !== 'touch') resetTouchJoy();
+    });
+    joyBaseEl.addEventListener('pointercancel', (e) => {
+      if (activeJoyMouse && e.pointerType !== 'touch') resetTouchJoy();
+    });
+  }
+
+  const triggerPlayerJump = () => {
+    if (!player) return;
+    if (player.jump?.()) return;
+    // 未开启轻功弹跳 BUFF 时也允许普通轻快起跳（不锁死跳跃键）
+    if (!player.flyActive && !player.vehicle && !player._airborne && Math.abs(player.velY || 0) < 0.35) {
+      player.velY = 6.8;
+      player._airborne = true;
+      player._airTime = 0;
+      player._jumpCount = 1;
+      player._fallPeakY = player.position.y;
+    }
+  };
+
+  // 右下角移动端跳跃键（普通轻跳 / 开启轻功后支持二段翻滚高跳）
+  if (mobileJumpBtn) {
+    const triggerJump = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerPlayerJump();
+    };
+    mobileJumpBtn.addEventListener('touchstart', triggerJump, { passive: false });
+    mobileJumpBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') triggerJump(e);
+    });
+  }
+
+  // 轻点地面自动走过去（手机触屏默认支持，短按不拖动时触发；摇杆或键盘随时打断）
+  const groundRaycaster = new THREE.Raycaster();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.18);
+  const tapHitPt = new THREE.Vector3();
+  let tapStart = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button > 0) return;
+    tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!tapStart || !e.isPrimary) return;
+    const dist = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+    const dtTap = performance.now() - tapStart.t;
+    tapStart = null;
+    if (dist > 10 || dtTap > 320) return;
+    if (!clickMoveEnabled && !isMobileTouchUI()) return;
+    if (campusMap?.isMapOpen?.() || gameUI?.isUIOpen?.()) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndcX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ndcY = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    groundRaycaster.setFromCamera({ x: ndcX, y: ndcY }, activeCamera);
+    if (groundRaycaster.ray.intersectPlane(groundPlane, tapHitPt)) {
+      const b = activeWorld?.bounds || { minX: -95, maxX: 95, minZ: -66, maxZ: 66 };
+      const tx = THREE.MathUtils.clamp(tapHitPt.x, b.minX + 1.5, b.maxX - 1.5);
+      const tz = THREE.MathUtils.clamp(tapHitPt.z, b.minZ + 1.5, b.maxZ - 1.5);
+      player?.setMoveGoal?.(tx, tz, false);
+    }
+  });
+
+  const clearMovementKeys = () => {
+    keys.clear();
+    resetTouchJoy();
+    player?.clearMoveGoal?.();
+  };
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    keys[e.code] = true;
+    keys.add(e.code);
+    if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' || e.code.startsWith('Arrow')) {
+      player?.clearMoveGoal?.();
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      triggerPlayerJump();
+    }
     if (e.code === 'KeyM' && campusMap) {
       e.preventDefault();
       if (campusMap.isMapOpen()) campusMap.closeBigMap(false);
@@ -206,13 +392,15 @@ async function boot() {
       setViewMode(currentViewMode === '3d' ? '25d' : '3d');
     }
   });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('keyup', (e) => { keys.delete(e.code); });
   window.addEventListener('blur', clearMovementKeys);
 
   const getCurrentZoneName = (wx, wz) => {
+    const tps = activeWorld?.teleports ? Object.values(activeWorld.teleports) : null;
+    const list = (tps && tps.length) ? tps : OVERVIEW_LANDMARKS;
     let best = '中心主广场';
     let bestD = Infinity;
-    for (const lm of OVERVIEW_LANDMARKS) {
+    for (const lm of list) {
       const d = Math.hypot(wx - lm.x, wz - lm.z);
       if (d < bestD) { bestD = d; best = lm.name; }
     }
@@ -293,7 +481,7 @@ async function boot() {
       activeCamera.position.set(x + camOff[0], gy + camOff[1], z + camOff[2]);
       controls.update();
     },
-    listPOIs: () => OVERVIEW_LANDMARKS,
+    listPOIs: () => activeWorld?.mapSpec?.landmarks || OVERVIEW_LANDMARKS,
     getPlayerState: () => ({
       x: player.position.x, y: player.position.y, z: player.position.z, yaw: player.facingYaw,
     }),
@@ -320,7 +508,7 @@ async function boot() {
   syncMapSegButtons();
 
   // Mount REAL FF-Flat Full UI (HUD dock, Profile/3D Wardrobe, Friends, Virtual Community, Settings, Chat, Actions)
-  const gameUI = initCampusGameUI({
+  gameUI = initCampusGameUI({
     scene,
     player,
     getCamera: () => activeCamera,
@@ -377,7 +565,7 @@ async function boot() {
     getCampus: () => activeWorld,
     player,
     gameUI,
-    CAMPUS_TELEPORTS: STARTER_TELEPORTS,
+    CAMPUS_TELEPORTS: activeWorld?.teleports || STARTER_TELEPORTS,
     getUnifiedGroundY,
     getCurrentZoneName,
     clearMovementKeys,
@@ -400,7 +588,14 @@ async function boot() {
   pinLayer.syncEvents(events);
 
   setTime('day');
-  bridge.teleportTo({ x: 0, y: 0.2, z: 24, camOff: [-58, 42, 68] });
+  const initSp = activeWorld?.defaultSpawn || { x: 0, y: 0.2, z: 24, yaw: Math.PI, camOff: [-58, 42, 68] };
+  const initOff = Array.isArray(initSp.camOff) && initSp.camOff.length === 3 ? initSp.camOff : [-58, 42, 68];
+  bridge.teleportTo({ x: initSp.x, y: initSp.y ?? 0.2, z: initSp.z, camOff: initOff });
+  if (Number.isFinite(initSp.yaw)) {
+    player.teleport(initSp.x, initSp.z, initSp.yaw);
+    player.position.y = getUnifiedGroundY(initSp.x, initSp.z);
+  }
+  gameUI?.setActiveCampus?.(activeCampusId);
 
   // Expose standard hooks for Workflow v3.3 gates & visual verification
   window.__campusMap = campusMap;
@@ -454,9 +649,7 @@ async function boot() {
   let frameNo = 0;
   let lastT = performance.now();
   const sunDir = new THREE.Vector3();
-  const camFwd = new THREE.Vector3();
-  const camRight = new THREE.Vector3();
-  const moveVec = new THREE.Vector3();
+  const emptyKeys = new Set();
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -464,33 +657,22 @@ async function boot() {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastT) * 0.001));
     lastT = now;
 
-    // Simple smooth WASD player roaming synchronized with orbit camera
-    const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-    const side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    if ((fwd || side) && !campusMap?.isMapOpen?.() && !gameUI?.isUIOpen?.()) {
-      activeCamera.getWorldDirection(camFwd);
-      camFwd.y = 0;
-      if (camFwd.lengthSq() > 1e-4) camFwd.normalize();
-      camRight.set(-camFwd.z, 0, camFwd.x);
-      moveVec.set(0, 0, 0).addScaledVector(camFwd, fwd).addScaledVector(camRight, side);
-      if (moveVec.lengthSq() > 1e-4) {
-        moveVec.normalize();
-        const spd = (keys.ShiftLeft || keys.ShiftRight) ? 11.5 : 6.2;
-        const px0 = player.position.x, pz0 = player.position.z;
-        player.position.x = Math.max(-90, Math.min(90, player.position.x + moveVec.x * spd * dt));
-        player.position.z = Math.max(-60, Math.min(78, player.position.z + moveVec.z * spd * dt));
-        player.position.y = getUnifiedGroundY(player.position.x, player.position.z);
-        player.facingYaw = Math.atan2(moveVec.x, moveVec.z);
-        player.group.position.copy(player.position);
-        player.group.rotation.y = player.facingYaw;
-        const dx = player.position.x - px0, dz = player.position.z - pz0;
-        controls.target.x += dx; controls.target.z += dz;
-        activeCamera.position.x += dx; activeCamera.position.z += dz;
-      }
+    // 接入完整 PlayerController（含平滑步态动画、碰撞滑墙、跳跃、动作姿态与移动端摇杆）并同步跟随相机
+    const px0 = player.position.x, py0 = player.position.y, pz0 = player.position.z;
+    const uiBlocking = !!(campusMap?.isMapOpen?.() || gameUI?.isUIOpen?.());
+    if (uiBlocking && player.touchJoy?.active) resetTouchJoy();
+    player.update(dt, uiBlocking ? emptyKeys : keys, activeCamera);
+    const dx = player.position.x - px0;
+    const dy = player.position.y - py0;
+    const dz = player.position.z - pz0;
+    if (Math.abs(dx) > 1e-5 || Math.abs(dy) > 1e-5 || Math.abs(dz) > 1e-5) {
+      controls.target.x += dx; controls.target.y += dy; controls.target.z += dz;
+      activeCamera.position.x += dx; activeCamera.position.y += dy; activeCamera.position.z += dz;
     }
 
     controls.update();
     activeCamera.updateMatrixWorld();
+    gameUI?.update?.(dt);
     sunDir.copy(sunLight.position).normalize();
     ghibliSky.update(activeCamera, now * 0.001, { sunDir, fogColor: scene.fog.color });
     pinLayer.update(now * 0.001);

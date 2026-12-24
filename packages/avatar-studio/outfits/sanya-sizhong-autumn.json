@@ -1,0 +1,26 @@
+{
+  "id": "sanya-sizhong-autumn",
+  "name": "三亚四中秋冬校服",
+  "author": "Sanya No.4 Middle School Contributors",
+  "description": "三亚市第四中学秋冬运动校服：藏青与纯白拼接运动外套配藏青白边长裤与双肩书包",
+  "cfg": {
+    "hairStyle": "bob",
+    "hairColor": "#221e26",
+    "shirtColor": "#203662",
+    "sleeveColor": "#f0f4f8",
+    "stripeColor": "#f0f4f8",
+    "pantsColor": "#1d2536",
+    "shoeColor": "#eef1f5",
+    "skirt": false,
+    "longCoat": false,
+    "glasses": false,
+    "plaid": false,
+    "shortSleeve": false,
+    "sleeveless": false,
+    "collarColor": "#f0f4f8",
+    "scarfColor": "",
+    "headbandColor": "",
+    "backpack": true,
+    "packColor": "#2a384e"
+  }
+}

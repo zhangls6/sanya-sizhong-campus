@@ -1,0 +1,16 @@
+# Render.com Free Tier Blueprint — 三亚市第四中学 3D 多人联机校园漫游
+# 使用方式：推送到你的 GitHub 仓库 → 登录 https://dashboard.render.com → New + → Blueprint → 选择该仓库 → Apply
+services:
+  - type: web
+    name: sanya-sizhong-campus
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0

@@ -1,0 +1,13 @@
+.git
+.gitignore
+node_modules
+*.log
+*.bat
+*.db
+*.sqlite
+*.sqlite3
+docs
+skills
+packages/workflow-tools
+packages/map-system/maps/sanya-sizhong/specs/site_overlay_preview.png
+packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png

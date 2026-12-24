@@ -268,7 +268,7 @@ export function applyDomTranslations() {
   const meta = LANG_META[currentLang] || LANG_META.zh;
   document.documentElement.lang = meta.htmlLang;
   document.documentElement.dataset.lang = currentLang;
-  document.title = meta.title;
+  document.title = (typeof window !== 'undefined' && window.__CUSTOM_PAGE_TITLE__) ? window.__CUSTOM_PAGE_TITLE__ : meta.title;
 
   const prev = isApplyingDom;
   isApplyingDom = true;

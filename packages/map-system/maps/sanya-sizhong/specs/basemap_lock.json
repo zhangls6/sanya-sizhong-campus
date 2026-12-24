@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "basemap-lock/v1",
+  "campus": "sanya-sizhong",
+  "updatedAt": "2026-12-24T07:39:06.470Z",
+  "basemapFile": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png",
+  "basemapSha256": "823284959a8d5e9f4b315b73e600af851a449635fb980352668e7b023215818e",
+  "source": "Sanya No.4 Middle School Orthophoto (Jiefang 4th Rd Main Campus, 190m x 132m)",
+  "bounds": {
+    "minX": -95,
+    "maxX": 95,
+    "minZ": -66,
+    "maxZ": 66
+  },
+  "approved": true
+}

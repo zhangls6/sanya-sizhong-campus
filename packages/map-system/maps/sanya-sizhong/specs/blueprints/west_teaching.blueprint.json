@@ -1,0 +1,169 @@
+{
+  "schemaVersion": "campus-blueprint/v2",
+  "id": "west_teaching",
+  "name": "教学楼",
+  "style": "neoclassical_stone",
+  "glassPreset": "green_teal",
+  "paletteOverrides": {
+    "stoneWhite": "0xf4f6f8",
+    "stoneWarm": "0xd4d9df",
+    "stoneAshlar": "0xcbd1d8",
+    "stoneLightGray": "0xdde1e6",
+    "stoneDarkTrim": "0x3b444c",
+    "roofSlate": "0xcfd4da",
+    "roofTileGray": "0xb5533d"
+  },
+  "footprint": {
+    "cx": -66,
+    "cz": -14,
+    "baseY": 0.1,
+    "plinthH": 6.2
+  },
+  "wings": [
+    {
+      "id": "west_north_wing",
+      "offsetX": 9,
+      "offsetZ": -23,
+      "width": 25,
+      "depth": 18,
+      "floors": 4,
+      "floorH": 3.35,
+      "facades": {
+        "north": {
+          "style": "recessed_bays",
+          "bays": 6,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_north"
+        },
+        "south": {
+          "style": "recessed_bays",
+          "bays": 6,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "east": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_ne_east"
+        },
+        "west": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        }
+      },
+      "roof": {
+        "style": "hollow_parapet",
+        "parapetH": 0.72,
+        "skylights": [
+          {
+            "cx": 4.5,
+            "cz": 0,
+            "length": 9,
+            "width": 3.6,
+            "h": 0.65,
+            "axis": "z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "west_spine_wing",
+      "offsetX": -11.1,
+      "offsetZ": 7,
+      "width": 14.8,
+      "depth": 48,
+      "floors": 4,
+      "floorH": 3.35,
+      "facades": {
+        "north": {
+          "style": "recessed_bays",
+          "bays": 3,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "south": {
+          "style": "recessed_bays",
+          "bays": 3,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_sw_lane"
+        },
+        "east": {
+          "style": "recessed_bays",
+          "bays": 10,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "west": {
+          "style": "colonnade_upper_bays",
+          "bays": 10,
+          "mullionsPerBay": 2,
+          "colonnadeDepth": 1.8,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_facade_street"
+        }
+      },
+      "roof": {
+        "style": "hollow_parapet",
+        "parapetH": 0.72
+      }
+    },
+    {
+      "id": "west_east_wing",
+      "offsetX": 7,
+      "offsetZ": 8.6,
+      "width": 20.8,
+      "depth": 44.6,
+      "floors": 4,
+      "floorH": 3.35,
+      "facades": {
+        "north": {
+          "style": "recessed_bays",
+          "bays": 5,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "south": {
+          "style": "recessed_bays",
+          "bays": 5,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_south"
+        },
+        "east": {
+          "style": "recessed_bays",
+          "bays": 10,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_east_court"
+        },
+        "west": {
+          "style": "recessed_bays",
+          "bays": 10,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        }
+      },
+      "roof": {
+        "style": "hollow_parapet",
+        "parapetH": 0.72,
+        "skylights": [
+          {
+            "cx": 0,
+            "cz": -6,
+            "length": 12,
+            "width": 4.5,
+            "h": 0.65,
+            "axis": "z"
+          }
+        ]
+      }
+    }
+  ],
+  "localLandscape": {}
+}

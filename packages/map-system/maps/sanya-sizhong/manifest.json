@@ -1,0 +1,9 @@
+{
+  "id": "sanya-sizhong",
+  "name": "三亚市第四中学",
+  "description": "三亚市第四中学（解放四路主校区）3D 水彩像素风校园漫游：含红瓦坡顶教学楼群、200m 田径场与主席台、羽毛球/篮球场、宿舍楼、大门与小门林荫道。",
+  "entry": "./sanya-sizhong-world.js",
+  "exportName": "buildSanyaSizhongWorld",
+  "author": "Sanya No.4 Middle School Contributors",
+  "version": "1.0.0"
+}

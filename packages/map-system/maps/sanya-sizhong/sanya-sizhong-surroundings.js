@@ -1,0 +1,563 @@
+/**
+ * Track B — 三亚市第四中学（解放四路主校区）零缝隙场地、田径场、双联四色篮球场、热带树木与车辆 (sanya-sizhong-surroundings.js · v2.0)
+ *
+ * 严格遵循 Workflow v4.2 模板血统锁：
+ *   - 单一真源 2D 场地编译（`compileSitePlanToThree`）：CAMPUS_LAWN_MAT / CAMPUS_ASPHALT_MAT / CAMPUS_CURB_GRAY_MAT / CAMPUS_HEDGE_MAT
+ *   - 200m 砖红塑胶跑道 + 足球场 + 羽毛球场 + 北侧体育围网复用 `campus-sports-kit.js`
+ *   - 双联四色室外篮球场（砖红边框 + 翡翠绿主场 + 亮天蓝三分内区 + 深碳灰油漆区 + 红中圈）+ 4 座深绿色斜臂液压篮球架 + 南北绿色三级阶梯看台（1:1 还原图 1 & 图 14 俯拍！）
+ *   - 树木复用 `createCozyTreeGroup`，车辆复用 `createCampusCar` + `addCampusBikesBatch`
+ */
+import * as THREE from '../../../../vendor/three/build/three.module.js';
+import {
+  SITE_CLASS,
+  compileSitePlanToThree,
+  createSiteGroundSampler,
+} from '../../../world-kits/src/campus-site-compiler.js';
+import { createPrefabKitBuilder } from '../../../world-kits/src/campus-prefab-kit.js';
+import { createCozyTreeGroup } from '../../../world-kits/src/campus-cozy-trees.js';
+import {
+  addStandardTrackStadium,
+  addStandardTennisCourt,
+  addSportsChainlinkSegment,
+} from '../../../world-kits/src/campus-sports-kit.js';
+import { CAMPUS_CURB_GRAY_MAT } from '../../../world-kits/src/campus-materials.js';
+import { createCampusCar, CAMPUS_CAR_PALETTE } from '../../../world-kits/src/campus-cars.js';
+import { addCampusBikesBatch, CAMPUS_BIKE_PALETTE, CAMPUS_SCOOTER_PALETTE } from '../../../world-kits/src/campus-bikes.js';
+import { PLAN } from './sanya-sizhong-plan.js';
+import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
+
+function makeDataTex(w, h, drawFn) {
+  let data = new Uint8Array(w * h * 4);
+  if (typeof document !== 'undefined') {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    if (ctx) {
+      drawFn(ctx, w, h);
+      const img = ctx.getImageData(0, 0, w, h);
+      data = new Uint8Array(img.data.buffer.slice(0));
+    }
+    cv.width = 0;
+    cv.height = 0;
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.flipY = true;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.userData._disposableCampusTex = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeMat(opts) {
+  const m = new THREE.MeshStandardMaterial(opts);
+  m.userData._disposableCampusMat = true;
+  return m;
+}
+
+/**
+ * 构建图 1 & 图 14 实景同款「深绿色单臂斜撑液压篮球架」（钢化玻璃板 + 绿色防撞框 + 橙篮圈 + 白球网）
+ */
+function buildGreenBasketballHoop(mats) {
+  const h = new THREE.Group();
+  h.userData.noBuildingFade = true;
+  h.userData._sportsKit = true;
+
+  const put = (geo, mat, x, y, z, rx = 0, rz = 0, cast = false) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    if (rx) m.rotation.x = rx;
+    if (rz) m.rotation.z = rz;
+    m.castShadow = cast;
+    m.userData.noBuildingFade = true;
+    m.userData._sportsKit = true;
+    h.add(m);
+    return m;
+  };
+
+  // 重型底座与深绿主立柱 + 黑色防撞海绵包裹
+  put(new THREE.BoxGeometry(0.56, 0.14, 0.72), mats.base, 0, 0.07, -0.55, 0, 0, true);
+  put(new THREE.BoxGeometry(0.24, 3.25, 0.26), mats.pole, 0, 1.68, -0.45, 0, 0, true);
+  put(new THREE.BoxGeometry(0.32, 1.65, 0.34), mats.pad,  0, 1.05, -0.45, 0, 0, false);
+
+  // 标志性深绿斜向前伸悬臂（还原图 1 左侧绿柱斜臂！）
+  put(new THREE.BoxGeometry(0.20, 0.22, 1.55), mats.pole, 0, 3.22, 0.25, -0.14, 0, true);
+  put(new THREE.BoxGeometry(0.10, 0.10, 1.35), mats.pole, 0, 2.86, 0.22,  0.22, 0, false);
+
+  // 透明玻璃篮板 + 深绿外框 + 白内框
+  const boardZ = 1.02;
+  const board = put(new THREE.PlaneGeometry(1.76, 1.04), mats.glass, 0, 3.38, boardZ);
+  board.userData.skipNormalPass = true;
+  put(new THREE.BoxGeometry(1.84, 0.06, 0.05), mats.pole, 0, 3.90, boardZ);
+  put(new THREE.BoxGeometry(1.84, 0.08, 0.06), mats.pole, 0, 2.86, boardZ);
+  put(new THREE.BoxGeometry(0.06, 1.06, 0.05), mats.pole, -0.89, 3.38, boardZ);
+  put(new THREE.BoxGeometry(0.06, 1.06, 0.05), mats.pole,  0.89, 3.38, boardZ);
+
+  // 橙色篮圈 + 白色锥形球网
+  const hoopZ = 1.36;
+  put(new THREE.BoxGeometry(0.22, 0.14, 0.08), mats.orange, 0, 3.04, boardZ + 0.04);
+  put(new THREE.TorusGeometry(0.225, 0.030, 8, 16), mats.orange, 0, 3.00, hoopZ, Math.PI * 0.5);
+  const net = put(new THREE.CylinderGeometry(0.21, 0.12, 0.42, 10, 1, true), mats.net, 0, 2.79, hoopZ);
+  net.userData.skipNormalPass = true;
+  return h;
+}
+
+/**
+ * 构建 1:1 还原图 1 & 图 14 俯拍的「东西并排双联四色室外篮球场 + 4 座深绿篮架 + 南北绿色三级阶梯看台 + 蓝白板房」
+ */
+function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
+  const complex = new THREE.Group();
+  complex.name = 'Sanya4_TwinFourColorBasketballComplex';
+  complex.userData.noBuildingFade = true;
+  complex.userData._sportsKit = true;
+  sportsGroup.add(complex);
+
+  // 1) 单层高精 1024x352 DataTexture（47.6m x 15.2m，0mm 共面闪烁！）
+  // 精准还原四色布局：砖红最外圈 + 翡翠绿三分外区 + 亮天蓝三分内区 + 深碳灰长方形油漆区 + 砖红中圈 + 纤细白线
+  const totalW = 47.6; // X: -41.1 .. +6.5
+  const totalD = 15.2; // Z:  15.2 .. 30.4
+  const cx = -17.3;
+  const cz = 22.8;
+
+  const courtTex = makeDataTex(1024, 352, (ctx, W, H) => {
+    const px = (mx) => ((mx + totalW * 0.5) / totalW) * W;
+    const pz = (mz) => ((mz + totalD * 0.5) / totalD) * H;
+    const sx = W / totalW;
+    const sz = H / totalD;
+
+    // 底层砖红色跑道/边沿外圈（含两场之间的 2.6m 砖红分隔过道！）
+    ctx.fillStyle = '#a44337';
+    ctx.fillRect(0, 0, W, H);
+
+    // 绘制东西两块完全相同的标准四色全场（左中心 -11.9m，右中心 +11.9m；每块内场 21.2m x 12.6m）
+    const courtL = 21.2;
+    const courtW = 12.6;
+    const centers = [-11.9, 11.9];
+
+    for (const cOff of centers) {
+      const x0 = cOff - courtL * 0.5;
+      const x1 = cOff + courtL * 0.5;
+      const z0 = -courtW * 0.5;
+      const z1 = courtW * 0.5;
+
+      // a) 翡翠绿主场内线底色
+      ctx.fillStyle = '#2d8b62';
+      ctx.fillRect(px(x0), pz(z0), courtL * sx, courtW * sz);
+
+      // b) 亮天蓝色三分线以内扇形区（左右两半场！）
+      const threeR = 5.45;
+      const paintL = 4.65;
+      const paintW = 4.15;
+      const rimOff = 1.25;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px(x0), pz(z0), courtL * sx, courtW * sz);
+      ctx.clip();
+
+      for (const side of [-1, 1]) {
+        const endX = side === -1 ? x0 : x1;
+        const inDir = -side;
+        const rimX = endX + inDir * rimOff;
+
+        // 亮天蓝三分线填充区域（圆弧 + 底角直段）
+        ctx.fillStyle = '#2780cb';
+        ctx.beginPath();
+        const straightZ = threeR * 0.90;
+        const arcHalfAng = Math.asin(0.90);
+        if (side === -1) {
+          ctx.moveTo(px(endX), pz(-straightZ));
+          ctx.lineTo(px(rimX), pz(-straightZ));
+          ctx.arc(px(rimX), pz(0), threeR * sx, -arcHalfAng, arcHalfAng, false);
+          ctx.lineTo(px(endX), pz(straightZ));
+        } else {
+          ctx.moveTo(px(endX), pz(straightZ));
+          ctx.lineTo(px(rimX), pz(straightZ));
+          ctx.arc(px(rimX), pz(0), threeR * sx, Math.PI - arcHalfAng, Math.PI + arcHalfAng, false);
+          ctx.lineTo(px(endX), pz(-straightZ));
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 白色三分线描边
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.96)';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // c) 深碳灰色油漆区（三秒区）+ 白色边界线 + 罚球半圆
+        const pMinX = side === -1 ? endX : endX - paintL;
+        ctx.fillStyle = '#50555c';
+        ctx.fillRect(px(pMinX), pz(-paintW * 0.5), paintL * sx, paintW * sz);
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.96)';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(px(pMinX), pz(-paintW * 0.5), paintL * sx, paintW * sz);
+
+        // 罚球圆（向内实线半圆 + 油漆区内虚线半圆）
+        const ftX = endX + inDir * paintL;
+        ctx.beginPath();
+        ctx.arc(px(ftX), pz(0), 1.55 * sx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 限制区小半圆
+        ctx.beginPath();
+        if (side === -1) ctx.arc(px(rimX), pz(0), 1.05 * sx, -Math.PI * 0.5, Math.PI * 0.5);
+        else ctx.arc(px(rimX), pz(0), 1.05 * sx, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // d) 砖红色中圈实心圆 + 中线 + 外围白框边线
+      ctx.fillStyle = '#a44337';
+      ctx.beginPath();
+      ctx.arc(px(cOff), pz(0), 1.65 * sx, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.96)';
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(px(x0), pz(z0), courtL * sx, courtW * sz);
+      ctx.beginPath();
+      ctx.moveTo(px(cOff), pz(z0));
+      ctx.lineTo(px(cOff), pz(z1));
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px(cOff), pz(0), 1.65 * sx, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 微颗粒防平滑塑料感
+    const img = ctx.getImageData(0, 0, W, H);
+    const d = img.data;
+    let seed = 40421;
+    for (let i = 0; i < d.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const n = (((seed >>> 24) / 255) - 0.5) * 10;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+
+  const sideMat = makeMat({ color: 0x8f3a30, roughness: 0.9 });
+  const topMat = makeMat({ map: courtTex, roughness: 0.84, metalness: 0.0 });
+  topMat.userData._noUvCheck = true;
+  const padMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(totalW, 0.055, totalD),
+    [sideMat, sideMat, topMat, sideMat, sideMat, sideMat],
+  );
+  padMesh.name = 'Sanya4_TwinBasketballPad';
+  padMesh.position.set(cx, sportsY + 0.0275, cz);
+  padMesh.receiveShadow = true;
+  padMesh.userData.noBuildingFade = true;
+  padMesh.userData._sportsKit = true;
+  complex.add(padMesh);
+
+  // 2) 4 座深绿色单臂斜撑液压篮球架（中间两座背靠背立于 x = -17.3 砖红分隔带，图 14 俯拍同款！）
+  const glassTex = makeDataTex(128, 80, (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(218, 238, 246, 0.36)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.strokeRect(w * 0.35, h * 0.46, w * 0.30, h * 0.36);
+  });
+  const netTex = makeDataTex(32, 32, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i <= w; i += 8) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+  });
+  const hoopMats = {
+    base: makeMat({ color: 0x20272c, roughness: 0.72 }),
+    pole: makeMat({ color: 0x1a5f47, roughness: 0.52, metalness: 0.25 }),
+    pad:  makeMat({ color: 0x1c2824, roughness: 0.88 }),
+    glass: makeMat({ map: glassTex, transparent: true, side: THREE.DoubleSide, roughness: 0.25, depthWrite: false }),
+    orange: makeMat({ color: 0xe65c1c, roughness: 0.45, metalness: 0.2 }),
+    net: makeMat({ map: netTex, transparent: true, side: THREE.DoubleSide, roughness: 0.9, depthWrite: false }),
+  };
+  hoopMats.glass.userData._noUvCheck = true;
+  hoopMats.net.userData._noUvCheck = true;
+
+  const hoopConfigs = [
+    { x: -40.25, rotY:  Math.PI * 0.5 }, // 西场西端架
+    { x: -18.15, rotY: -Math.PI * 0.5 }, // 西场东端架（中间背靠背左侧）
+    { x: -16.45, rotY:  Math.PI * 0.5 }, // 东场西端架（中间背靠背右侧）
+    { x:   5.65, rotY: -Math.PI * 0.5 }, // 东场东端架
+  ];
+  const padTopY = sportsY + 0.055;
+  for (const hc of hoopConfigs) {
+    const hoop = buildGreenBasketballHoop(hoopMats);
+    hoop.position.set(hc.x, padTopY, cz);
+    hoop.rotation.y = hc.rotY;
+    complex.add(hoop);
+  }
+
+  // 3) 南北两侧绿色三级阶梯看台（严格错位前推 0 重叠 0 coplanarH，100% 还原图 1 & 图 14 绿台阶！）
+  const bleacherMat = makeMat({ color: 0x5aa36d, roughness: 0.86 });
+  const bleacherTopMat = makeMat({ color: 0x6cb77e, roughness: 0.84 });
+  const addBleacherRun = (xStart, xEnd, zRear, dirZ) => {
+    const len = xEnd - xStart;
+    const midX = (xStart + xEnd) * 0.5;
+    const heights = [1.02, 0.68, 0.34];
+    const stepD = 0.48;
+    for (let s = 0; s < 3; s++) {
+      const sh = heights[s];
+      const sz = zRear + dirZ * (stepD * (s + 0.5));
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(len, sh, stepD - 0.01),
+        [bleacherMat, bleacherMat, bleacherTopMat, bleacherMat, bleacherMat, bleacherMat],
+      );
+      step.position.set(midX, baseY + sh * 0.5, sz);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      step.userData.noBuildingFade = true;
+      complex.add(step);
+    }
+    const zMin = Math.min(zRear, zRear + dirZ * (stepD * 3));
+    const zMax = Math.max(zRear, zRear + dirZ * (stepD * 3));
+    addCollider?.(xStart, xEnd, zMin, zMax);
+  };
+  // 北侧贴综合楼南柱廊脚（3 段绿看台，避开穿楼大门洞与东板房！）
+  addBleacherRun(-38.2, -28.6, 13.45, +1);
+  addBleacherRun(-27.2, -17.6, 13.45, +1);
+  addBleacherRun(-16.2,  -6.2, 13.45, +1);
+  // 南侧贴宿舍楼北墙脚（核心塔两侧两长段同学们常坐的绿看台，图 1 右下实拍！）
+  addBleacherRun(-41.0, -27.2, 32.15, -1);
+  addBleacherRun(-19.8,   4.2, 32.15, -1);
+
+  // 4) 篮球场东北角贴综合楼南墙的蓝白活动板房（图 14 右上角实拍！）
+  const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });
+  const cabinBlueMat = makeMat({ color: 0x2665b8, roughness: 0.55 });
+  const bx = 1.6, bz = 14.1;
+  const bBody = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.55, 2.0), cabinWhiteMat);
+  bBody.position.set(bx, baseY + 1.275, bz);
+  bBody.castShadow = true;
+  const bCap = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.14, 2.2), cabinBlueMat);
+  bCap.position.set(bx, baseY + 2.60, bz);
+  complex.add(bBody, bCap);
+  addCollider?.(bx - 2.7, bx + 2.7, bz - 1.1, bz + 1.1);
+}
+
+export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
+  const group = new THREE.Group();
+  group.name = 'SanyaSizhong_TrackB_Surroundings';
+  parent.add(group);
+
+  const E = PLAN.meta.elevationStack;
+  const siteY = E.asphalt;
+
+  // --- Layer 1: Site Compiler v2 单一真源 2D 剖分编译 ---
+  const { compiled: siteCompiled, elevations: siteElev } = compileSitePlanToThree(group, SANYA_SIZHONG_SITE_PLAN, {
+    baseY: siteY,
+    curbWidth: 0.36,
+    curbHeight: 0.095,
+    curbMat: CAMPUS_CURB_GRAY_MAT,
+    extrudeHedges: true,
+    hedgeHeight: 0.62,
+    cutoutWater: false,
+    name: 'SanyaSizhong_CompiledSite',
+  });
+  const walkY = siteElev.walk;
+  const sportsY = 0.174;
+
+  // --- Layer 2: 三亚四中核心运动场地（独立 dynamic + noBuildingFade 容器，防静态合批误触建筑虚化！） ---
+  const sportsGroup = new THREE.Group();
+  sportsGroup.name = 'Sanya4_SportsComplex_Ground';
+  sportsGroup.userData.dynamic = true;
+  sportsGroup.userData.noBuildingFade = true;
+  group.add(sportsGroup);
+
+  // 2.1 200m 东西向砖红塑胶跑道 + 双色修剪足球场
+  addStandardTrackStadium(sportsGroup, {
+    cx: 8.5,
+    cz: -42.3,
+    outerW: 45.4,
+    outerD: 90.6,
+    outerR: 22.5,
+    trackW: 6.8,
+    pitchW: 27.6,
+    pitchL: 55.0,
+    trackColor: 'red',
+    baseY: sportsY,
+    thick: 0.055,
+    rotY: Math.PI * 0.5,
+    withGoals: true,
+    withFlags: true,
+    name: 'Sanya4_TrackStadium',
+  });
+
+  // 2.2 跑道西北角绿色 EPDM 缓冲地坪 + 东南侧跳远沙坑
+  const epdmGreenMat = makeMat({ color: 0x3c9178, roughness: 0.88, metalness: 0.0 });
+  const nwApron = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.04, 11.0), epdmGreenMat);
+  nwApron.name = 'Sanya4_TrackNW_EpdmApron';
+  nwApron.position.set(-34.2, 0.130, -55.5);
+  nwApron.receiveShadow = true;
+  nwApron.userData.noBuildingFade = true;
+  nwApron.userData._sportsKit = true;
+  sportsGroup.add(nwApron);
+
+  const sandMat = makeMat({ color: 0xdccaa8, roughness: 0.95, metalness: 0.0 });
+  const sandRimMat = makeMat({ color: 0xb6b2a8, roughness: 0.90, metalness: 0.0 });
+  const sandCx = 46.0;
+  const sandCz = -23.8;
+  const sandBed = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.04, 2.8), sandMat);
+  sandBed.name = 'Sanya4_LongJump_SandBed';
+  sandBed.position.set(sandCx, sportsY + 0.025, sandCz);
+  sandBed.receiveShadow = true;
+  const rimN = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 0.28), sandRimMat);
+  rimN.position.set(sandCx, sportsY + 0.04, sandCz - 1.56);
+  const rimS = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 0.28), sandRimMat);
+  rimS.position.set(sandCx, sportsY + 0.04, sandCz + 1.56);
+  const rimW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.84), sandRimMat);
+  rimW.position.set(sandCx - 4.36, sportsY + 0.04, sandCz);
+  const rimE = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.84), sandRimMat);
+  rimE.position.set(sandCx + 4.36, sportsY + 0.04, sandCz);
+  sportsGroup.add(sandBed, rimN, rimS, rimW, rimE);
+
+  // 2.3 综合楼西前绿色户外羽毛球场（紧贴穿楼门洞与大 LED 屏正前方，还原图 4 & 图 9！）
+  addStandardTennisCourt(sportsGroup, {
+    cx: -34.2,
+    cz: -13.6,
+    padW: 8.4,
+    padD: 11.0,
+    courtW: 6.1,
+    courtL: 9.4,
+    rotY: 0,
+    y: sportsY,
+    thick: 0.055,
+    colors: { pad: '#2d7f66', floor: '#256f59' },
+    withNet: true,
+    withChair: false,
+    name: 'Sanya4_BadmintonCourt',
+  });
+
+  // 2.4 双联四色室外篮球场 + 4 座深绿液压篮球架 + 南北绿色三级阶梯看台 + 东北角蓝白板房（1:1 还原图 1 & 图 14！）
+  buildTwinBasketballComplex(sportsGroup, sportsY, walkY, addCollider);
+
+  // 2.5 操场北侧高密度菱形体育围网
+  addSportsChainlinkSegment(sportsGroup, {
+    x0: -30.5, z0: -63.6,
+    x1: 58.0,  z1: -63.6,
+    height: 2.2,
+    baseY: 1.85,
+    postStep: 8.0,
+    postColor: 0x2a5442,
+    name: 'Sanya4_NorthTrackFence',
+  });
+
+  // --- Layer 3: 校园标准街具、路灯与水彩块面热带大树（CozyTrees） ---
+  const prefabs = createPrefabKitBuilder(group, { name: 'SanyaSizhong_Prefabs', addCollider });
+
+  // 导视牌与道路灯柱（主席台前已升级为 12 盆实景圆盆绿植，不再摆旧方花箱）
+  prefabs.place('sign_wayfinding', -35.8, walkY, -48.5, { rotY: 0.45 });
+  prefabs.placeLine('lamp_road', [[66.5, -56], [66.5, 56]], { spacing: 24, y: walkY });
+  prefabs.placeLine('lamp_road', [[84.0, -56], [84.0, 56]], { spacing: 24, y: walkY });
+  prefabs.placeLine('lamp_garden', [[-74, 22.8], [-56, 22.8]], { spacing: 14, y: walkY });
+  prefabs.placeLine('lamp_garden', [[-38, -19.5], [4, -19.5]], { spacing: 18, y: walkY });
+
+  const cozyTreeSpecs = [];
+  // 1) 西侧教学楼中庭大凤凰木（精确立于教学楼与综合楼拐角北侧大树池，不挡穿楼大门洞通道！）
+  prefabs.placeTreePit(-42.5, walkY, -22.5, { size: 2.4, curbH: 0.16, withGrate: false });
+  cozyTreeSpecs.push({ species: 'huai', x: -42.5, z: -22.5, base: walkY + 0.08, height: 11.6, crownR: 4.5 });
+
+  // 2) 小门林荫道大伞冠凤凰木（图 4 中央大树池！）
+  prefabs.placeTreePit(-56.2, walkY, 29.8, { size: 2.2, curbH: 0.16, withGrate: false });
+  cozyTreeSpecs.push({ species: 'willow', x: -56.2, z: 29.8, base: walkY + 0.08, height: 10.8, crownR: 4.4 });
+
+  // 3) 跑道东北角树林与校周绿化带
+  const campusTrees = [
+    { species: 'huai',     x: 52.5, z: -50.5, base: siteY, height: 10.8, crownR: 4.1 },
+    { species: 'sycamore', x: 56.5, z: -45.0, base: siteY, height: 11.2, crownR: 4.2 },
+    { species: 'huai',     x: 54.0, z: -38.5, base: siteY, height: 10.4, crownR: 3.9 },
+    { species: 'cedar',    x: 57.5, z: -33.5, base: siteY, height: 11.5, crownR: 3.4 },
+    { species: 'huai',     x: -60.5, z: -58.5, base: siteY, height: 10.2, crownR: 3.8 },
+    { species: 'sycamore', x: -65.5, z: -56.5, base: siteY, height:  9.8, crownR: 3.7 },
+    { species: 'haitang',  x: -70.5, z: -60.5, base: siteY, height:  8.4, crownR: 3.2 },
+    // 机场路西侧行道大榕树（图 15 前景树冠！）
+    { species: 'huai',     x: -92.5, z: -26.0, base: siteY, height: 10.4, crownR: 3.6 },
+    { species: 'sycamore', x: -92.5, z: -10.0, base: siteY, height: 10.8, crownR: 3.7 },
+    { species: 'huai',     x: -92.5, z:   6.0, base: siteY, height: 10.2, crownR: 3.6 },
+    { species: 'willow',   x: -91.5, z:  22.0, base: siteY, height:  9.8, crownR: 3.6 },
+    { species: 'huai',     x: -86.5, z:  36.0, base: siteY, height: 10.4, crownR: 3.8 },
+    { species: 'haitang',  x: -80.0, z:  46.0, base: siteY, height:  9.0, crownR: 3.4 },
+    // 铁路北巷南侧宿舍楼后茂密林荫带
+    { species: 'huai',     x: -44.0, z: 54.5, base: siteY, height: 10.2, crownR: 3.8 },
+    { species: 'sycamore', x: -34.0, z: 54.0, base: siteY, height: 10.8, crownR: 4.0 },
+    { species: 'huai',     x: -22.0, z: 54.5, base: siteY, height: 10.4, crownR: 3.9 },
+    { species: 'willow',   x: -10.0, z: 53.5, base: siteY, height: 10.0, crownR: 3.8 },
+    { species: 'huai',     x:   2.0, z: 54.0, base: siteY, height: 10.6, crownR: 3.9 },
+    { species: 'sycamore', x:  14.0, z: 54.5, base: siteY, height:  9.8, crownR: 3.7 },
+    { species: 'shrub',    x: -45.5, z: -24.5, base: siteY, height: 1.35, crownR: 1.25 },
+    { species: 'shrub',    x:  50.5, z: -34.0, base: siteY, height: 1.40, crownR: 1.30 },
+    { species: 'shrub',    x: -51.0, z: -53.5, base: siteY, height: 1.30, crownR: 1.20 },
+  ];
+  cozyTreeSpecs.push(...campusTrees);
+  const cozyTrees = createCozyTreeGroup(cozyTreeSpecs);
+  group.add(cozyTrees.group);
+
+  const { stats } = prefabs.flush();
+
+  // --- Layer 4: 统一标准车辆模板（解放路泊车 + 小门广场西侧教职工 SUV + 电动车排） ---
+  const carSpecs = [
+    { x: 64.8, y: walkY,            z: -4.0,  yaw: Math.PI * 0.5, kind: 'sedan', color: CAMPUS_CAR_PALETTE[0] },
+    { x: 64.8, y: walkY,            z:  2.0,  yaw: Math.PI * 0.5, kind: 'suv',   color: CAMPUS_CAR_PALETTE[2] },
+    { x: 64.8, y: walkY,            z: 14.0,  yaw: Math.PI * 0.5, kind: 'sedan', color: CAMPUS_CAR_PALETTE[4] },
+    { x: 64.8, y: walkY,            z: 22.0,  yaw: Math.PI * 0.5, kind: 'mini',  color: CAMPUS_CAR_PALETTE[6] },
+    { x: 64.8, y: walkY,            z: 30.0,  yaw: Math.PI * 0.5, kind: 'suv',   color: CAMPUS_CAR_PALETTE[1] },
+    { x: 73.2, y: siteElev.asphalt, z: -28.0, yaw: 0,             kind: 'sedan', color: CAMPUS_CAR_PALETTE[3] },
+    { x: 78.8, y: siteElev.asphalt, z:  18.0, yaw: Math.PI,       kind: 'suv',   color: CAMPUS_CAR_PALETTE[5] },
+    // 小门西侧通道教职工车辆（移至铁马护栏西侧，完全让开综合楼穿楼大门洞南口！）
+    { x: -60.5, y: walkY,           z: 23.0,  yaw: Math.PI * 0.5, kind: 'suv',   color: CAMPUS_CAR_PALETTE[0] },
+    { x: -66.5, y: walkY,           z: 23.0,  yaw: Math.PI * 0.5, kind: 'sedan', color: CAMPUS_CAR_PALETTE[1] },
+  ];
+  for (const spec of carSpecs) {
+    const car = createCampusCar(spec.color, spec.kind);
+    car.position.set(spec.x, spec.y, spec.z);
+    car.rotation.y = spec.yaw;
+    group.add(car);
+  }
+
+  const twoWheelers = [
+    { x: -67.5, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[0], isScooter: true },
+    { x: -65.8, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[1], isScooter: true },
+    { x: -64.1, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[2], isScooter: true },
+    { x: -62.4, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[3], isScooter: true },
+    { x: -60.7, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_BIKE_PALETTE[0],    isScooter: false },
+    { x: -45.2, y: walkY, z: -51.5, yaw: Math.PI * 0.5, color: CAMPUS_SCOOTER_PALETTE[1], isScooter: true },
+    { x: -45.2, y: walkY, z: -50.1, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[1],    isScooter: false },
+    { x: -45.2, y: walkY, z: -48.7, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[2],    isScooter: false },
+    { x: -45.2, y: walkY, z: -47.3, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[3],    isScooter: false },
+  ];
+  addCampusBikesBatch(group, twoWheelers, { name: 'Sanya4_CampusBikesAndScooters' });
+
+  const sampleCompiledY = createSiteGroundSampler(siteCompiled, {
+    [SITE_CLASS.LAWN]: siteElev.lawn,
+    [SITE_CLASS.ASPHALT]: siteElev.asphalt,
+    [SITE_CLASS.PARKING]: siteElev.asphalt,
+    [SITE_CLASS.MARKING_WHITE]: siteElev.asphalt,
+    [SITE_CLASS.MARKING_YELLOW]: siteElev.asphalt,
+    [SITE_CLASS.SIDEWALK]: siteElev.walk,
+    [SITE_CLASS.PLAZA]: siteElev.plaza,
+    [SITE_CLASS.BUILDING_PAD]: siteElev.plaza,
+    [SITE_CLASS.PLAZA_BRICK]: siteElev.brick,
+  }, siteElev.lawn);
+
+  const getGroundY = (wx, wz) => {
+    // 综合楼穿楼大门厅地面平顺标高
+    if (wx >= -47.6 && wx <= -40.4 && wz >= -7.8 && wz <= 14.2) return walkY + 0.08;
+    // 操场主椭圆、羽毛球场、双联四色篮球场
+    if (wx >= -36.5 && wx <= 53.5 && wz >= -64.8 && wz <= -19.8) return sportsY + 0.055;
+    if (wx >= -38.8 && wx <= -29.6 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
+    if (wx >= -41.1 && wx <= 6.5   && wz >= 15.2  && wz <= 30.4) return sportsY + 0.055;
+    return sampleCompiledY(wx, wz);
+  };
+
+  return { group, prefabStats: stats, cozyTrees, siteCompiled, getGroundY };
+}

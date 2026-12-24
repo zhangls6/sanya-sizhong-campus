@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "campus-blueprint/v2",
+  "id": "sw_annex",
+  "name": "小门西侧附楼",
+  "style": "minimalist_concrete",
+  "glassPreset": "green_teal",
+  "paletteOverrides": {
+    "stoneWhite": "0xedf0f2",
+    "stoneWarm": "0xd6dbe0",
+    "stoneDarkTrim": "0x454c56",
+    "roofSlate": "0x565d68",
+    "roofTileGray": "0x4f5662"
+  },
+  "footprint": {
+    "cx": -64,
+    "cz": 42,
+    "baseY": 0.1,
+    "plinthH": 3.5
+  },
+  "wings": [
+    {
+      "id": "sw_annex_main",
+      "offsetX": 0,
+      "offsetZ": 0,
+      "width": 17.5,
+      "depth": 15.5,
+      "floors": 3,
+      "floorH": 3.35,
+      "facades": {
+        "north": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L1",
+          "evidenceRef": "packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#sw_annex"
+        },
+        "south": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "east": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        },
+        "west": {
+          "style": "recessed_bays",
+          "bays": 4,
+          "mullionsPerBay": 2,
+          "evidenceTier": "L2"
+        }
+      },
+      "roof": {
+        "style": "hollow_parapet",
+        "parapetH": 0.68
+      }
+    }
+  ],
+  "localLandscape": {}
+}

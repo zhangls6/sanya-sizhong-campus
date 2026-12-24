@@ -206,20 +206,24 @@ export function initCampusMapSystem({
         ringSouth: '高教园南三街',
       };
     }
-      return {
-        campusId: 'starter-template',
-        bounds: MAP_PARCEL_BOUNDS,
-        w: MAP_PARCEL_W,
-        d: MAP_PARCEL_D,
-        landmarks: OVERVIEW_LANDMARKS,
-        pois: CATEGORY_POIS,
-        roadLabels: MAP_ROAD_LABELS,
-        teleports: CAMPUS_TELEPORTS,
-        ringNorth: '北环林荫大道',
-        ringWest: '校园西路',
-        ringEast: '东环林荫路',
-        ringSouth: '南门迎宾大道',
-      };
+    const activeObj = getActiveCampusObj();
+    if (activeObj && activeObj.mapSpec && activeObj.mapSpec.bounds) {
+      return activeObj.mapSpec;
+    }
+    return {
+      campusId: 'starter-template',
+      bounds: MAP_PARCEL_BOUNDS,
+      w: MAP_PARCEL_W,
+      d: MAP_PARCEL_D,
+      landmarks: OVERVIEW_LANDMARKS,
+      pois: CATEGORY_POIS,
+      roadLabels: MAP_ROAD_LABELS,
+      teleports: CAMPUS_TELEPORTS,
+      ringNorth: '北环林荫大道',
+      ringWest: '校园西路',
+      ringEast: '东环林荫路',
+      ringSouth: '南门迎宾大道',
+    };
     }
   const mmBox = document.getElementById('mm');
   const mmCanvas = document.getElementById('mmc');
@@ -2250,10 +2254,12 @@ export function initCampusMapSystem({
     mmCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const mePos = getMapAnchorPlayerPos();
 
-    const radarSpan = activeCid === 'baimahu' ? 175 : (activeCid === 'shahe' ? 280 : (activeCid === 'hangzhou' ? 250 : 215));
+    const baseSpan = activeCid === 'baimahu' ? 175 : (activeCid === 'shahe' ? 280 : (activeCid === 'hangzhou' ? 250 : 215));
+    const maxFitSpan = Math.max(40, Math.min(spec.w, spec.d) * 0.94);
+    const radarSpan = Math.min(baseSpan, maxFitSpan);
     const halfSpan = radarSpan * 0.5;
-    const viewMinX = THREE.MathUtils.clamp(mePos.x - halfSpan, spec.bounds.minX, spec.bounds.maxX - radarSpan);
-    const viewMinZ = THREE.MathUtils.clamp(mePos.z - halfSpan, spec.bounds.minZ, spec.bounds.maxZ - radarSpan);
+    const viewMinX = THREE.MathUtils.clamp(mePos.x - halfSpan, spec.bounds.minX, Math.max(spec.bounds.minX, spec.bounds.maxX - radarSpan));
+    const viewMinZ = THREE.MathUtils.clamp(mePos.z - halfSpan, spec.bounds.minZ, Math.max(spec.bounds.minZ, spec.bounds.maxZ - radarSpan));
 
     const parcelW = parcel.naturalWidth || parcel.width || 16;
     const parcelH = parcel.naturalHeight || parcel.height || 16;

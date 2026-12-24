@@ -1,0 +1,193 @@
+{
+  "schemaVersion": "world-manifest/v1",
+  "workflowVersion": "v3.4",
+  "mapId": "sanya-sizhong",
+  "mapName": "三亚市第四中学",
+  "updatedAt": "2026-12-24T07:54:39.329Z",
+  "grid": {
+    "minX": -100,
+    "maxX": 100,
+    "minZ": -100,
+    "maxZ": 100,
+    "stepM": 50,
+    "cols": 4,
+    "rows": 4
+  },
+  "entities": [
+    {
+      "id": "center_teaching",
+      "name": "中央教学楼",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": -44,
+        "maxX": 2.5,
+        "minZ": -7,
+        "maxZ": 13.5
+      },
+      "heightM": 21,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": "specs/blueprints/center_teaching.blueprint.json",
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "B2",
+        "C2",
+        "B3",
+        "C3"
+      ]
+    },
+    {
+      "id": "west_teaching",
+      "name": "西侧教学楼群",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": -86,
+        "maxX": -42,
+        "minZ": -46.5,
+        "maxZ": 20.5
+      },
+      "heightM": 21,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": "specs/blueprints/west_teaching.blueprint.json",
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "A2",
+        "B2",
+        "A3",
+        "B3"
+      ]
+    },
+    {
+      "id": "south_dorm",
+      "name": "南侧宿舍楼",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": -51.5,
+        "maxX": 4.5,
+        "minZ": 32.2,
+        "maxZ": 46.8
+      },
+      "heightM": 19.5,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": "specs/blueprints/south_dorm.blueprint.json",
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "A3",
+        "B3",
+        "C3"
+      ]
+    },
+    {
+      "id": "sw_annex",
+      "name": "小门西侧附楼",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": -72.8,
+        "maxX": -55.2,
+        "minZ": 34.2,
+        "maxZ": 49.8
+      },
+      "heightM": 13.5,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": "specs/blueprints/sw_annex.blueprint.json",
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "A3"
+      ]
+    },
+    {
+      "id": "grand_podium",
+      "name": "操场主席台",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": -25,
+        "maxX": -7,
+        "minZ": -14,
+        "maxZ": -7
+      },
+      "heightM": 9.5,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": null,
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "B2"
+      ]
+    },
+    {
+      "id": "se_offcampus",
+      "name": "东南校外建筑",
+      "kind": "building",
+      "subtype": "building",
+      "tier": "L1",
+      "priority": "P0",
+      "bbox": {
+        "minX": 10.5,
+        "maxX": 57.5,
+        "minZ": -13.5,
+        "maxZ": 36.5
+      },
+      "heightM": 28,
+      "ownerFile": "sanya-sizhong-buildings.js",
+      "blueprintFile": null,
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "C2",
+        "D2",
+        "C3",
+        "D3"
+      ]
+    },
+    {
+      "id": "road_network",
+      "name": "路网与路口 (1 条主次干道)",
+      "kind": "landscape",
+      "subtype": "road",
+      "tier": "ENV",
+      "priority": "P0",
+      "bbox": {
+        "minX": 71,
+        "maxX": 81,
+        "minZ": -71,
+        "maxZ": 71
+      },
+      "heightM": null,
+      "ownerFile": "sanya-sizhong-surroundings.js",
+      "blueprintFile": null,
+      "locked": false,
+      "manualSignOff": false,
+      "evidenceNote": "",
+      "gridCells": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ]
+    }
+  ]
+}

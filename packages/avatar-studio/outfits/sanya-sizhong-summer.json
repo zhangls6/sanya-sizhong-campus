@@ -1,0 +1,26 @@
+{
+  "id": "sanya-sizhong-summer",
+  "name": "三亚四中夏季校服",
+  "author": "Sanya No.4 Middle School Contributors",
+  "description": "三亚市第四中学经典夏季运动校服：清爽纯白短袖配深蓝校裤与双肩书包（源自校内操场实景配色）",
+  "cfg": {
+    "hairStyle": "short",
+    "hairColor": "#1f1d24",
+    "shirtColor": "#f2f5f8",
+    "sleeveColor": "#eef2f6",
+    "stripeColor": "#27477a",
+    "pantsColor": "#1e2636",
+    "shoeColor": "#eceff4",
+    "skirt": false,
+    "longCoat": false,
+    "glasses": false,
+    "plaid": false,
+    "shortSleeve": true,
+    "sleeveless": false,
+    "collarColor": "#27477a",
+    "scarfColor": "",
+    "headbandColor": "",
+    "backpack": true,
+    "packColor": "#2d3b52"
+  }
+}

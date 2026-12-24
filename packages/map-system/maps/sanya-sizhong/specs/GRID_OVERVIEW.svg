@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="936" viewBox="0 0 920 936" font-family="ui-sans-serif, system-ui, sans-serif">
+  <rect width="920" height="936" fill="#0f1722" />
+  <rect x="44" y="44" width="832" height="820" fill="#172434" stroke="#365374" stroke-width="1.5" />
+  <text x="44" y="24" fill="#e6f1ff" font-size="14" font-weight="700">Spatial Grid Overview · sanya-sizhong (200m × 200m · step=50m)</text>
+  <line x1="44.0" y1="44" x2="44.0" y2="864" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="148.0" y="36" fill="#7db3e8" font-size="11" text-anchor="middle">A</text>
+  <text x="44.0" y="878" fill="#6c8aa8" font-size="9" text-anchor="middle">-100m</text>
+  <line x1="252.0" y1="44" x2="252.0" y2="864" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="356.0" y="36" fill="#7db3e8" font-size="11" text-anchor="middle">B</text>
+  <text x="252.0" y="878" fill="#6c8aa8" font-size="9" text-anchor="middle">-50m</text>
+  <line x1="460.0" y1="44" x2="460.0" y2="864" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="564.0" y="36" fill="#7db3e8" font-size="11" text-anchor="middle">C</text>
+  <text x="460.0" y="878" fill="#6c8aa8" font-size="9" text-anchor="middle">0m</text>
+  <line x1="668.0" y1="44" x2="668.0" y2="864" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="772.0" y="36" fill="#7db3e8" font-size="11" text-anchor="middle">D</text>
+  <text x="668.0" y="878" fill="#6c8aa8" font-size="9" text-anchor="middle">50m</text>
+  <line x1="876.0" y1="44" x2="876.0" y2="864" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="876.0" y="878" fill="#6c8aa8" font-size="9" text-anchor="middle">100m</text>
+  <line x1="44" y1="44.0" x2="876" y2="44.0" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="32" y="148.0" fill="#7db3e8" font-size="11" text-anchor="middle" dominant-baseline="middle">1</text>
+  <line x1="44" y1="252.0" x2="876" y2="252.0" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="32" y="356.0" fill="#7db3e8" font-size="11" text-anchor="middle" dominant-baseline="middle">2</text>
+  <line x1="44" y1="460.0" x2="876" y2="460.0" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="32" y="564.0" fill="#7db3e8" font-size="11" text-anchor="middle" dominant-baseline="middle">3</text>
+  <line x1="44" y1="668.0" x2="876" y2="668.0" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <text x="32" y="772.0" fill="#7db3e8" font-size="11" text-anchor="middle" dominant-baseline="middle">4</text>
+  <line x1="44" y1="876.0" x2="876" y2="876.0" stroke="#27405c" stroke-width="1" stroke-dasharray="4 4" />
+  <polyline points="776.2,185.4 776.2,734.6" fill="none" stroke="#46515e" stroke-width="49.9" stroke-linecap="round" />
+  <rect x="277.0" y="430.9" width="193.4" height="85.3" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="373.7" y="473.5" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">center_teaching</text>
+  <rect x="102.2" y="266.6" width="183.0" height="278.7" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="193.7" y="406.0" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">west_teaching</text>
+  <rect x="245.8" y="594.0" width="233.0" height="60.7" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="362.3" y="624.4" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">south_dorm</text>
+  <rect x="157.2" y="602.3" width="73.2" height="64.9" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="193.8" y="634.7" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">sw_annex</text>
+  <rect x="356.0" y="401.8" width="74.9" height="29.1" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="393.4" y="416.4" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">grand_podium</text>
+  <rect x="503.7" y="403.8" width="195.5" height="208.0" fill="#d9914b" fill-opacity="0.72" stroke="#ffd59c" stroke-width="1.6" />
+  <text x="601.5" y="507.8" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">se_offcampus</text>
+  <rect x="755.4" y="164.6" width="41.6" height="590.7" fill="#586575" fill-opacity="0.28" stroke="#9ee5be" stroke-width="1" />
+  <text x="776.2" y="460.0" fill="#ffffff" font-size="10" font-weight="600" text-anchor="middle" dominant-baseline="middle">road_network</text>
+  <text x="44" y="928" fill="#9ab5d1" font-size="10">Legend: Orange = Buildings · Blue = Water · Green = Lawns/Gardens · Gray = Roads · Run campus_cli status --map=sanya-sizhong for live completion %</text>
+</svg>
