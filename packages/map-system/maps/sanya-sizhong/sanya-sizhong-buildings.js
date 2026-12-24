@@ -751,55 +751,409 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     solid('Dorm_StairBack', wallMat, sx, 41.48, opening * 2, clearH, 0.16);
   }
 
-  // 食堂就餐区留出纵横通道，南墙标语朝向走廊。
-  addBox('Canteen_BackWall', wallMat, midX, centerY, d.maxZ - 0.18, width, clearH, 0.32);
-  panel('Canteen_Slogan', sign('讲究卫生 · 自觉排队 · 文明用餐', '#faf5e8', '#962925'),
-    -28.8, 3.12, d.maxZ - 0.39, 12.6, 0.82);
-  const tableXs = [-34.2, -28.8, -23.4];
-  const tableZs = [37.6, 40.9, 44.2];
-  for (let row = 0; row < tableZs.length; row++) {
-    for (let col = 0; col < tableXs.length; col++) {
-      const x = tableXs[col];
-      const z = tableZs[row];
-      addBox(`Canteen_BlueTable_${row}_${col}`, tableMat, x, diningY + 0.88, z, 3.55, 0.14, 0.92);
-      for (const dx of [-1.45, 1.45]) {
-        for (const dz of [-0.33, 0.33]) {
-          addBox(`Canteen_TableLeg_${row}_${col}_${dx}_${dz}`, legMat, x + dx, diningY + 0.43, z + dz, 0.10, 0.86, 0.10, { castShadow: false });
-        }
-      }
-      for (const side of [-1, 1]) {
-        const benchZ = z + side * 0.92;
-        addBox(`Canteen_BlueBench_${row}_${col}_${side}`, benchMat, x, diningY + 0.49, benchZ, 3.45, 0.14, 0.40);
-        for (const dx of [-1.42, 1.42]) {
-          addBox(`Canteen_BenchLeg_${row}_${col}_${side}_${dx}`, legMat, x + dx, diningY + 0.25, benchZ, 0.10, 0.48, 0.10, { castShadow: false });
-        }
+  // 首层食堂：以下高度以瓷砖完成面为零点。台面、桌凳和护栏按各自的实际外沿占地。
+  const westYaw = -Math.PI / 2;
+  const steel = makeMat({ color: 0xe2e6e9, roughness: 0.24, metalness: 0.68 });
+  const enamel = makeMat({ color: 0x1261a3, roughness: 0.52 });
+  const green = makeMat({ color: 0x21734f, roughness: 0.61 });
+  const windowTrim = makeMat({ color: 0x28754d, roughness: 0.65 });
+  const wood = makeMat({ color: 0x592b23, roughness: 0.70 });
+  const doorFrameMat = makeMat({ color: 0x362623, roughness: 0.71 });
+  const tray = makeMat({ color: 0xe2581e, roughness: 0.48 });
+  const hallBacker = makeMat({ color: 0x8ea3ad, roughness: 0.78 });
+  const part = (name, mat, x, y, z, w, h, depth, opts = dim) =>
+    addBox('Canteen_' + name, mat, x, diningY + y, z, w, h, depth, opts);
+  const block = (x, z, w, depth) =>
+    diningBlocks.push([x - w / 2, x + w / 2, z - depth / 2, z + depth / 2]);
+  // westPanel(name, mat, x, y, z, wAlongZ, hAlongY)：旋转 -90° 后局部 X 沿世界 Z，局部 Y 沿世界 Y。
+  const westPanel = (name, mat, x, y, z, w, h) =>
+    panel('Canteen_' + name, mat, x, diningY + y, z, w, h, westYaw);
+  const decal = (name, mat, x, y, z, w, h, angle = 0) =>
+    part(name, mat, x, y, z, w, h, 1, { ...dim, geometry: unitPlane, rotation: [-Math.PI / 2, 0, angle] });
+  const artwork = (w, h, draw, glow = 0) => {
+    const map = makeSignDataTexture(w, h, draw);
+    return makeMat({ map, roughness: 0.70, alphaTest: 0.4,
+      ...(glow && { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow }) });
+  };
+  const lettering = (ctx, text, x, y, size, color, maxWidth) => {
+    ctx.fillStyle = color;
+    ctx.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y, maxWidth);
+  };
+
+  // 图 5：凳腿与桌下横梁连成两个侧架，斜撑的两端分别落在凳架和桌底。
+  const cleanPlate = sign('光 盘 行 动', '#258049', '#fffbdc');
+  const diningSet = (x, z, w) => {
+    const seatOffset = 0.75;
+    const seatDepth = 0.32;
+    part('BlueTable', enamel, x, 0.74, z, w, 0.08, 0.84, {});
+    decal('CleanPlate', cleanPlate, x + w / 2 - 0.23, 0.788, z - 0.30, 0.35, 0.115);
+    for (const side of [-1, 1]) {
+      const seatZ = z + side * seatOffset;
+      const frameX = x + side * (w / 2 - 0.27);
+      part('BlueBench', benchMat, x, 0.43, seatZ, w - 0.06, 0.075, seatDepth, {});
+      part('BenchTie', black, frameX, 0.35, z, 0.075, 0.085, 1.64);
+      part('TableTie', black, frameX, 0.664, z, 0.085, 0.072, 0.74);
+      for (const s of [-1, 1]) {
+        part('BenchFoot', black, frameX, 0.155, z + s * 0.74, 0.068, 0.31, 0.068);
+        part('TableBrace', black, frameX, 0.51, z + s * 0.42, 0.065, Math.hypot(0.31, 0.55), 0.065,
+          { ...dim, rotation: [-s * Math.atan2(0.55, 0.31), 0, 0] });
       }
     }
+    block(x, z, w, seatOffset * 2 + seatDepth);
+  };
+  for (const x of [-34.5, -29.2]) {
+    for (const z of [37.5, 40.8, 44.1]) diningSet(x, z, 3.45);
+  }
+  for (const x of [-3.45, -0.45, 2.55]) {
+    for (const z of [37.3, 40.9, 44.5]) diningSet(x, z, 1.95);
   }
 
-  // 中东段打饭窗口：推拉扇分两条轨道，菜单和黑石台面面向北廊。
-  solid('Canteen_CounterBase', tileMat, -15.75, frontZ, 10.50, 0.92, 0.27);
-  addBox('Canteen_Granite', black, -15.75, 1.82, frontZ, 10.50, 0.10, 0.62);
-  diningBlocks.push([-21, -10.5, frontZ - 0.31, frontZ + 0.31]);
-  const menu = notice('菜单 · 菜价公示', '#22659a', 5);
-  for (let i = 0; i < 3; i++) {
-    const x = -19.25 + 3.5 * i;
-    addBox('Canteen_MenuBoard', trimMat, x, 3.40, frontZ, 3.48, 0.70, 0.14);
-    panel('Canteen_Menu', menu, x, 3.40, frontZ - 0.11, 3.42, 0.65);
-    solid('Canteen_PrepTable', railMat, x, 36.55, 3.34, 0.90, 0.82);
-    addBox('Canteen_PrepLight', lampMat, x, 3.69, 36.75, 2.45, 0.12, 0.17, dim);
-  }
-  for (const y of [1.91, 3.01]) addBox('Canteen_Track', black, -15.75, y, frontZ, 10.5, 0.08, 0.18);
-  for (let i = 0; i <= 12; i++) {
-    const x = -21 + i * 0.875;
-    addBox('Canteen_WindowFrame', black, x, 2.46, frontZ, 0.065, 1.02, 0.15);
-    if (i < 12) {
-      addBox('Canteen_SlidingGlass', glassMat, x + 0.4375, 2.46, frontZ + (i % 2 ? 0.035 : -0.035),
-        0.81, 1.02, 0.025, dim);
+  // 厨房两面共用推拉窗截面。北面沿 X 展开，西面沿 +Z 依次排 1–4 号窗。
+  const kitchenX = -21.20;
+  const slidingCounter = (facesWest, start, end, panes) => {
+    const length = end - start;
+    const mid = (start + end) / 2;
+    const bay = length / panes;
+    const piece = (name, mat, u, y, offset, w, h, depth) => {
+      if (facesWest) part(name, mat, kitchenX + offset, y, u, depth, h, w);
+      else part(name, mat, u, y, frontZ + offset, w, h, depth);
+    };
+    piece('CounterBase', tileMat, mid, 0.46, 0, length, 0.92, 0.26);
+    // 北台面全宽留在 Z≥35.17，西侧黑石外沿到 X=-21.52。
+    piece('Granite', black, mid, 0.97, facesWest ? 0 : 0.18, length, 0.10, facesWest ? 0.64 : 0.62);
+    if (facesWest) block(kitchenX, mid, 0.64, length);
+    else block(mid, frontZ + 0.18, length, 0.62);
+    piece('Track', black, mid, 1.05, 0, length, 0.06, 0.19);
+    piece('Track', black, mid, 1.91, 0, length, 0.14, 0.19);
+    for (let i = 0; i <= panes; i++) {
+      const u = start + i * bay;
+      const edge = i === 0 || i === panes;
+      piece('Sash', black, u + (i === 0 ? 0.017 : i === panes ? -0.017 : 0),
+        1.46, 0, edge ? 0.034 : 0.068, 0.76, 0.15);
+      if (i < panes) piece('SlidingGlass', glassMat, u + bay / 2, 1.46, i % 2 ? 0.035 : -0.035,
+        bay - 0.068, 0.76, 0.024);
     }
+    piece('CounterHeader', tileMat, mid, (1.98 + clearH) / 2, 0.04, length, clearH - 1.98, 0.16);
+  };
+
+  solid('Canteen_KitchenEast', tileMat, -9.29, 40.775, 0.18, clearH, 10.95);
+  solid('Canteen_CornerPier', tileMat, kitchenX, 35.56, 0.56, clearH, 0.56);
+  solid('Canteen_MonitorPier', tileMat, kitchenX, 44.20, 0.50, clearH, 0.50);
+  for (const [a, b] of [[35.84, 35.95], [44.45, 44.60], [46.10, 46.25]]) {
+    solid('Canteen_Jamb', tileMat, kitchenX, (a + b) / 2, 0.26, clearH, b - a);
   }
-  for (const x of [d.minX + 0.18, d.maxX - 0.18]) {
-    for (const z of [35, 39, 43]) addBox('Canteen_SideGlass', glassMat, x, centerY, z, 0.10, 2.70, 3.55, dim);
+  slidingCounter(false, -20.92, -9.38, 12);
+  slidingCounter(true, 35.95, 43.95, 8);
+  slidingCounter(true, 44.60, 46.10, 2);
+
+  const menu = notice('菜单 · 菜价公示', '#22659a', 5);
+  for (const x of [-19, -15.15, -11.30]) {
+    part('MenuBoard', trimMat, x, 2.43, 35.25, 3.78, 0.76, 0.10);
+    panel('Canteen_Menu', menu, x, diningY + 2.43, 35.16, 3.70, 0.70);
+    solid('Canteen_PrepTable', railMat, x, 36.22, 3.55, 0.90, 0.68);
+    part('PrepLight', lampMat, x, clearH - 0.06, 36.55, 2.45, 0.085, 0.14);
+  }
+  const swipe = makeMat({ color: 0x508de1, emissive: 0x276dff, emissiveIntensity: 0.52 });
+  for (let i = 0; i < 4; i++) {
+    const z = 36.95 + i * 2;
+    const number = artwork(256, 64, (ctx, w, h) => {
+      ctx.fillStyle = '#eaf5fa';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#2788bf';
+      ctx.fillRect(3, 3, 60, h - 6);
+      lettering(ctx, String(i + 1), 33, 34, 52, '#fff', 52);
+      lettering(ctx, '学生窗口', 159, 33, 40, '#1e73a8', 174);
+    });
+    westPanel('StudentNumber', number, -21.34, 1.91, z, 0.55, 0.145);
+    for (let k = 0; k < 6; k++) {
+      part('TrayStack', tray, -21.31, 1.035 + k * 0.028, z + 0.52, 0.36, 0.023, 0.49);
+    }
+    part('CardPost', black, -21.05, 1.18, z - 0.58, 0.065, 0.32, 0.065);
+    part('CardReader', black, -21.04, 1.39, z - 0.58, 0.14, 0.22, 0.20);
+    part('CardScreen', swipe, -21.123, 1.40, z - 0.58, 0.026, 0.135, 0.145);
+    solid('Canteen_ServingBench', railMat, -20.25, z, 0.88, 0.91, 1.88);
+    part('ServingTop', steel, -20.25, 0.94, z, 0.94, 0.06, 1.92);
+    for (const dz of [-0.56, 0, 0.56]) {
+      part('ServingPan', trimMat, -20.29, 1.02, z + dz, 0.60, 0.10, 0.46);
+      part('PanRim', steel, -20.29, 1.085, z + dz, 0.64, 0.03, 0.50);
+    }
+    solid('Canteen_SteelCabinet', railMat, -15.68, z + 0.65, 0.98, 1.94, 1.80);
+    for (const side of [-1, 1]) {
+      part('CabinetDoor', trimMat, -16.20, 1.04, z + 0.65 + side * 0.44, 0.06, 1.70, 0.86);
+      part('CabinetGrip', black, -16.255, 1.12, z + 0.65 + side * 0.09, 0.05, 0.34, 0.04);
+    }
+    part('KitchenLight', lampMat, -19.2, clearH - 0.06, z + 0.7, 0.14, 0.085, 1.50);
+  }
+
+  // 图 3 拐角柱：禁止吸烟 + 蓝白用餐区指示牌 + 红白立体 AED 自动体外除颤器箱。
+  const cornerSign = artwork(512, 192, (ctx, w, h) => {
+    ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#a93034'; ctx.lineWidth = 12; ctx.strokeRect(8, 8, w - 16, h - 16);
+    lettering(ctx, '禁止吸烟', w / 2, h * 0.43, 64, '#a31f2d', w - 30);
+    lettering(ctx, 'NO SMOKING', w / 2, h * 0.78, 31, '#a31f2d', w - 30);
+  });
+  westPanel('NoSmokingNorth', cornerSign, -21.52, 2.66, 35.56, 0.48, 0.18);
+  const directionSign = artwork(768, 288, (ctx, w, h) => {
+    ctx.fillStyle = '#0e659f'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f3f8fa'; ctx.lineWidth = 10; ctx.strokeRect(6, 6, w - 12, h - 12);
+    lettering(ctx, '教师用餐区（分餐窗口4就餐处） ←', w / 2, h * 0.30, 38, '#fff', w - 24);
+    lettering(ctx, '学生用餐区（分餐窗口1、2、3就餐处） →', w / 2, h * 0.72, 38, '#fff', w - 24);
+  });
+  westPanel('DiningDirection', directionSign, -21.52, 2.28, 35.56, 0.52, 0.32);
+  const aedFace = artwork(256, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#f8f7f2'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#c8242b'; ctx.fillRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#f7f7f4'; ctx.fillRect(24, 24, w - 48, 76);
+    lettering(ctx, 'AED', w / 2, 64, 58, '#c8242b', w - 60);
+    ctx.fillStyle = '#1b2028'; ctx.fillRect(34, 114, w - 68, 122);
+    ctx.fillStyle = '#e73a3f'; ctx.fillRect(54, 134, w - 108, 82);
+    lettering(ctx, '⚡', w / 2, 176, 62, '#fff', 80);
+    lettering(ctx, '自动体外除颤器', w / 2, 274, 26, '#fff', w - 36);
+  });
+  part('AedBox', wallMat, -21.56, 1.66, 35.56, 0.16, 0.48, 0.42);
+  westPanel('AedFace', aedFace, -21.66, 1.66, 35.56, 0.38, 0.45);
+
+  // 图 2 / 图 3：窗口上方黑色点阵 LED 大屏 + 顶部「讲究卫生 自觉排队」红字横梁。
+  const firstSign = sign('讲 究 卫 生     自 觉 排 队', '#fffdf5', '#a61e2b');
+  westPanel('StudentWindowSlogan', firstSign, -21.30, 2.71, 39.95, 7.90, 0.32);
+  const dotScreen = artwork(768, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#14181d'; ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 10) {
+      for (let y = 0; y < h; y += 10) {
+        ctx.fillStyle = ((x + y) / 10) % 2 ? '#293036' : '#1d2228';
+        ctx.fillRect(x + 1, y + 1, 7, 7);
+      }
+    }
+    ctx.strokeStyle = '#0c0f13'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, w - 6, h - 6);
+  });
+  part('LedBacking', black, -21.25, 2.26, 39.95, 0.08, 0.56, 7.92);
+  westPanel('KitchenDotMatrix', dotScreen, -21.31, 2.26, 39.95, 7.86, 0.52);
+
+  // 图 2 / 图 3：5 组不锈钢 U 形排队护栏精确分隔 4 个学生窗口队列，地面贴红底一米线与蓝防滑地垫。
+  const red = makeMat({ color: 0xb92d37, roughness: 0.68 });
+  const oneMeter = sign('请 保 持 一 米 距 离', '#b62c33', '#fff');
+  const arrow = artwork(192, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f6f3ea'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c1282f'; ctx.lineWidth = 18;
+    for (const ox of [44, 102]) {
+      ctx.beginPath(); ctx.moveTo(ox, 20); ctx.lineTo(ox + 44, h / 2); ctx.lineTo(ox, h - 20); ctx.stroke();
+    }
+  });
+  for (const railZ of [36.05, 37.95, 39.85, 41.75, 43.65]) {
+    const railX = -22.68;
+    for (const x of [-23.32, -22.04]) {
+      part('QueuePost', steel, x, 0.45, railZ, 0.06, 0.90, 0.06);
+      part('QueueBase', steel, x, 0.025, railZ, 0.18, 0.05, 0.18);
+    }
+    part('QueueTop', steel, railX, 0.90, railZ, 1.34, 0.055, 0.06);
+    part('QueueMid', steel, railX, 0.56, railZ, 1.28, 0.032, 0.036);
+    part('QueueLow', steel, railX, 0.28, railZ, 1.28, 0.032, 0.036);
+    // 碰撞只占栏杆沿 Z 的 14 厘米，4 条主队列通道保持完全畅通。
+    block(railX, railZ, 1.38, 0.14);
+  }
+  for (const laneZ of [37.00, 38.90, 40.80, 42.70]) {
+    for (const markX of [-24.08, -23.16]) {
+      decal('OneMeterMark', oneMeter, markX, 0.016, laneZ, 0.96, 0.12, Math.PI / 2);
+    }
+    decal('QueueArrow', arrow, -22.25, 0.018, laneZ, 0.34, 0.24);
+  }
+  const nonslip = makeMat({ color: 0x166ba0, roughness: 0.92 });
+  part('NonslipMat', nonslip, -25.05, 0.008, 39.95, 1.05, 0.016, 8.20);
+  const diningEthic = sign('文明用餐  杜绝浪费', '#267048', '#fffdf5');
+  decal('DiningEthicDecal', diningEthic, -24.55, 0.020, 44.32, 0.72, 0.22, Math.PI / 2);
+
+  // 外层大厅门楣横梁（图 2 顶部红字「富强民主文明和谐 自由平等公正法治」）+ 吸顶摇头风扇与灯管。
+  part('EntryBeam', tileMat, -24.65, 2.71, 40.80, 0.24, 0.36, 10.80, dim);
+  const civic = sign('富强民主文明和谐   自由平等公正法治', '#fffdf5', '#b81622');
+  westPanel('EntryBeamMotto', civic, -24.80, 2.71, 40.80, 10.60, 0.32);
+  const fan = makeMat({ color: 0xf4f5ef, roughness: 0.74, metalness: 0.05 });
+  const addCeilingFan = (fx, fz) => {
+    part('CeilingFanHousing', fan, fx, clearH - 0.07, fz, 0.30, 0.09, 0.30);
+    part('CeilingFanMotor', steel, fx, clearH - 0.17, fz, 0.10, 0.11, 0.10);
+    for (let s = 0; s < 3; s++) {
+      const a = s * Math.PI * 2 / 3;
+      part('CeilingFanBlade', fan, fx + Math.cos(a) * 0.30, clearH - 0.15, fz + Math.sin(a) * 0.30,
+        0.44, 0.03, 0.12, { ...dim, rotation: [0, -a, 0] });
+    }
+  };
+  for (const z of [37.05, 40.80, 44.55]) {
+    addCeilingFan(-23.45, z);
+    part('CeilingLamp', lampMat, -22.95, clearH - 0.06, z + 0.90, 0.10, 0.06, 1.55);
+  }
+  for (const z of [37.5, 42.5]) {
+    addCeilingFan(-31.8, z);
+    part('WestCeilingLamp', lampMat, -31.8, clearH - 0.06, z + 1.45, 1.65, 0.06, 0.10);
+  }
+
+  // 图 2 右侧监控柱（明厨亮灶 16 宫格监控屏 + 禁止吸烟 + 营养海报）与南墙不锈钢餐具回收架及牌匾。
+  const cross = artwork(768, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#141a23'; ctx.fillRect(0, 0, w, h);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const sx = c * w / 4, sy = r * h / 4;
+      const tint = ['#5c6971', '#526d5f', '#758178', '#414c58'][(r + c) % 4];
+      ctx.fillStyle = tint; ctx.fillRect(sx + 3, sy + 3, w / 4 - 6, h / 4 - 6);
+      ctx.fillStyle = '#a4b3b9';
+      ctx.fillRect(sx + 7, sy + 8, w / 4 - 14, h / 4 * 0.38);
+      ctx.fillStyle = '#262d34';
+      ctx.fillRect(sx + 7, sy + h / 4 * 0.50, w / 4 - 14, h / 4 * 0.32);
+      ctx.fillStyle = '#d8cab1';
+      for (let px = 12; px < w / 4 - 12; px += 25) {
+        ctx.fillRect(sx + px, sy + h / 4 * 0.69, 5, h / 4 * 0.18);
+      }
+    }
+    ctx.fillStyle = 'rgba(200,32,36,0.88)';
+    ctx.fillRect(w * 0.28, h * 0.32, w * 0.44, h * 0.12);
+    lettering(ctx, '明厨亮灶监控', w / 2, h * 0.38, 30, '#ffffff', w * 0.42);
+    ctx.strokeStyle = '#e2e6e4'; ctx.lineWidth = 9; ctx.strokeRect(2, 2, w - 4, h - 4);
+  }, 0.45);
+  part('MonitorFrame', black, -21.48, 2.38, 44.65, 0.08, 0.80, 1.32);
+  westPanel('SafetyMonitor', cross, -21.54, 2.38, 44.65, 1.24, 0.72);
+  westPanel('MonitorSmoke', cornerSign, -21.49, 1.88, 44.20, 0.42, 0.16);
+  const nutrition = notice('平衡膳食 · 营养成分', '#358253', 3);
+  westPanel('NutritionNotice', nutrition, -21.49, 1.40, 44.20, 0.42, 0.56);
+
+  // 不锈钢残食/餐具回收架紧贴南墙角，上方挂「健康食堂」「文明学校食堂」牌匾。
+  for (const y of [0.48, 1.06, 1.64]) {
+    part('DishRackShelf', steel, -22.85, y, 45.82, 1.88, 0.045, 0.60);
+    for (const x of [-23.70, -22.85, -22.00]) part('DishRackLeg', steel, x, y - 0.27, 45.82, 0.042, 0.54, 0.042);
+    for (let i = 0; i < 4; i++) part('DishSlot', steel, -23.46 + i * 0.42, y + 0.055, 45.82, 0.025, 0.15, 0.56);
+  }
+  block(-22.85, 45.82, 1.90, 0.62);
+  const makePlaque = (title, bg, border, fg) => artwork(512, 192, (ctx, w, h) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = border; ctx.lineWidth = 14; ctx.strokeRect(10, 10, w - 20, h - 20);
+    lettering(ctx, title, w / 2, h / 2, 68, fg, w - 48);
+  });
+  const plaque = makePlaque('健康食堂', '#f7f1de', '#b08a3e', '#5d3e1e');
+  const schoolPlaque = makePlaque('文明学校食堂', '#f3dfb0', '#b88628', '#8d241a');
+  panel('Canteen_HealthPlaque', plaque, -23.45, diningY + 2.26, 46.20, 1.05, 0.42);
+  panel('Canteen_CivilizedPlaque', schoolPlaque, -22.25, diningY + 2.26, 46.20, 1.15, 0.42);
+
+  // 连续实体南墙为整个首层唯一背墙（北表面在 Z = 46.26）。
+  addBox('Canteen_BackWall', wallMat, midX, centerY, d.maxZ - 0.18, width, clearH, 0.32);
+
+  // 西中段南墙：白瓷砖壁柱（配镜面腰带）+ 带横向防盗栅栏窗户 + 绿色花格装饰框与文明标语。
+  const southSlats = sign('明亮餐厅 · 文明用餐 · 杜绝浪费', '#1d694c', '#fffdf4');
+  for (const px of [-36.4, -31.35, -26.3]) {
+    part('SouthWallPier', tileMat, px, clearH / 2, 46.16, 0.46, clearH, 0.30, {});
+    part('SouthMirrorBelt', steel, px, 1.15, 46.15, 0.48, 0.68, 0.32, {});
+  }
+  for (const x of [-33.85, -28.85]) {
+    part('SouthWindowRecess', hallBacker, x, 1.85, 46.19, 2.75, 1.18, 0.08);
+    part('SouthWindowSill', tileMat, x, 1.22, 46.14, 2.90, 0.10, 0.16);
+    for (const y of [1.45, 1.72, 1.99, 2.26]) part('SouthWindowCrossbar', steel, x, y, 46.115, 2.72, 0.028, 0.03);
+    for (const dx of [-1.20, -0.60, 0, 0.60, 1.20]) part('SouthWindowBar', steel, x + dx, 1.85, 46.115, 0.024, 1.14, 0.03);
+    for (const dx of [-1.42, 1.42]) part('SouthWindowFrame', green, x + dx, 1.85, 46.10, 0.065, 1.28, 0.05);
+    for (const y of [1.24, 2.46]) part('SouthWindowFrame', green, x, y, 46.10, 2.90, 0.065, 0.05);
+  }
+  panel('Canteen_SouthHallSlogan', southSlats, -31.35, diningY + 2.62, 46.02, 4.40, 0.40);
+
+  // 图 5 东段主就餐大厅：走廊南侧白瓷砖方柱列（镜面腰带 + 绿色雕花板 + 柱脚双瓶灭火器）。
+  const lattice = artwork(384, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#197447'; ctx.lineWidth = 10;
+    for (let x = 12; x < w; x += 34) {
+      ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x + h * 0.72, h - 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, h - 8); ctx.lineTo(x + h * 0.72, 8); ctx.stroke();
+    }
+    ctx.strokeStyle = '#2d8b57'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, w - 20, h - 20);
+  });
+  const diningVertical = artwork(128, 384, (ctx, w, h) => {
+    ctx.fillStyle = '#f8f8f0'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#23744b'; ctx.lineWidth = 8; ctx.strokeRect(6, 6, w - 12, h - 12);
+    const chars = ['文', '明', '用', '餐', '·', '杜', '绝', '浪', '费'];
+    for (let i = 0; i < chars.length; i++) {
+      lettering(ctx, chars[i], w / 2, 32 + i * 40, 32, '#1f6f47', w - 20);
+    }
+  });
+  for (const x of [-4.45, -1.50, 1.45]) {
+    solid('EastHallTilePier', tileMat, x, 35.43, 0.52, clearH, 0.52);
+    part('EastPillarMirrorBelt', steel, x, 1.08, 35.43, 0.54, 0.68, 0.54);
+    part('EastPillarLaceBacking', green, x, 1.98, 35.72, 0.38, 1.02, 0.04);
+    panel('Canteen_EastPillarLace', lattice, x, diningY + 1.98, 35.755, 0.36, 0.98, 0);
+    westPanel('EastDiningVertical', diningVertical, x - 0.285, 1.98, 35.43, 0.34, 1.02);
+  }
+  for (const x of [-4.95, -2.00]) {
+    part('TwinExtinguisherBracket', black, x, 0.14, 35.88, 0.44, 0.06, 0.24);
+    for (const dx of [-0.11, 0.11]) {
+      part('TwinExtinguisherBody', fireRed, x + dx, 0.34, 35.88, 0.14, 0.58, 0.14);
+      part('TwinExtinguisherHead', steel, x + dx, 0.66, 35.88, 0.09, 0.09, 0.09);
+    }
+    block(x, 35.88, 0.46, 0.26);
+  }
+
+  // 图 5 东大厅南墙：2 扇深红棕实木门 + 2 扇横向防盗栅栏窗 + 绿色花格与标语（零重叠排布）。
+  for (const x of [-1.65, 2.45]) {
+    part('EastSouthWindowRecess', hallBacker, x, 1.82, 46.19, 2.05, 1.16, 0.08);
+    for (let dx = -0.88; dx <= 0.89; dx += 0.44) {
+      part('EastSouthWindowBar', steel, x + dx, 1.82, 46.115, 0.024, 1.12, 0.03);
+    }
+    for (const y of [1.40, 1.68, 1.96, 2.24]) {
+      part('EastSouthWindowRail', steel, x, y, 46.115, 2.02, 0.026, 0.03);
+    }
+    for (const dx of [-1.06, 1.06]) part('EastWindowLaceFrame', windowTrim, x + dx, 1.82, 46.10, 0.065, 1.26, 0.05);
+    for (const y of [1.21, 2.43]) part('EastWindowLaceFrame', windowTrim, x, y, 46.10, 2.18, 0.065, 0.05);
+  }
+  const unityPlaques = [
+    makePlaque('团结互助', '#ecf3e6', '#21734f', '#1c6343'),
+    makePlaque('团队协作', '#ecf3e6', '#21734f', '#1c6343'),
+  ];
+  for (const [i, doorX] of [-3.65, 0.35].entries()) {
+    const widthDoor = 1.15;
+    part('RedBrownDoorFrame', black, doorX, 1.14, 46.18, widthDoor + 0.18, 2.28, 0.08);
+    part('DeepBrownWoodDoor', wood, doorX, 1.12, 46.13, widthDoor, 2.20, 0.045);
+    for (const panelY of [0.55, 1.15, 1.75]) {
+      part('WoodDoorPanel', doorFrameMat, doorX, panelY, 46.095, widthDoor - 0.24, 0.34, 0.026);
+    }
+    part('WoodDoorHandle', steel, doorX + widthDoor * 0.35, 1.05, 46.06, 0.045, 0.18, 0.04);
+    part('HallCarvedMottoFrame', green, doorX, 2.58, 46.16, widthDoor + 0.42, 0.44, 0.06);
+    panel('Canteen_HallUnityPlaque', unityPlaques[i], doorX, diningY + 2.58, 46.10, widthDoor + 0.34, 0.34);
+  }
+
+  // 西端保留原透明侧玻璃，东端整面改为实体白墙（贯通走廊尽头与大厅东墙，Z ∈ [32.45, 46.55]）。
+  for (const z of [35, 39, 43]) {
+    addBox('Canteen_WestSideGlass', glassMat, d.minX + 0.18, centerY, z, 0.10, 2.70, 3.55, dim);
+  }
+  solid('Canteen_EastEndWall', wallMat, d.maxX - 0.18, (d.minZ + d.maxZ) / 2, 0.36, clearH, depth - 0.10);
+
+  // 图 3 / 图 5 走廊最东端尽头：大幅蓝色壁画「水是生命之源」+ 银色立式直饮水机 + 绿色垃圾桶。
+  const mural = artwork(768, 512, (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+    sky.addColorStop(0, '#135fa8'); sky.addColorStop(1, '#7fc6e4');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.65);
+    ctx.fillStyle = '#c8aa74'; ctx.fillRect(0, h * 0.65, w, h * 0.35);
+    ctx.fillStyle = '#4e3f2f'; ctx.fillRect(w * 0.62, h * 0.30, 18, h * 0.40);
+    ctx.strokeStyle = '#5a432d'; ctx.lineWidth = 10;
+    for (const [dx, dy] of [[-75, -80], [-40, -105], [50, -90], [88, -60]]) {
+      ctx.beginPath(); ctx.moveTo(w * 0.63, h * 0.38); ctx.lineTo(w * 0.63 + dx, h * 0.38 + dy); ctx.stroke();
+    }
+    lettering(ctx, '水 是 生 命 之 源', w * 0.44, h * 0.22, 62, '#eef9ff', w * 0.80);
+  });
+  westPanel('WaterMural', mural, 4.00, 1.85, 33.95, 2.38, 1.56);
+  const waterSteel = makeMat({ color: 0xb8c4c9, roughness: 0.38, metalness: 0.58 });
+  solid('Canteen_WaterDispenser', waterSteel, 3.85, 33.95, 0.34, 1.32, 0.46);
+  part('WaterDispenserTop', steel, 3.85, 1.35, 33.95, 0.36, 0.06, 0.48);
+  part('WaterDispenserPanel', black, 3.665, 0.96, 33.95, 0.025, 0.42, 0.32);
+  const trash = makeMat({ color: 0x3b804e, roughness: 0.72 });
+  solid('Canteen_EastGreenBin', trash, 3.86, 34.72, 0.30, 0.70, 0.30);
+  part('EastBinLid', trash, 3.86, 0.73, 34.72, 0.34, 0.06, 0.34);
+
+  // 图 5 东墙：大幅绿色边框食品安全营养展板 + 靠墙不锈钢备餐小台。
+  const foodBoard = notice('食品安全 · 营养健康宣传栏', '#2b7f4e', 4);
+  part('EastFoodBoardFrame', green, 4.01, 1.84, 39.20, 0.05, 1.56, 3.92);
+  westPanel('EastFoodBoard', foodBoard, 3.97, 1.84, 39.20, 3.80, 1.44);
+  solid('Canteen_EastSteelPrepTable', steel, 3.74, 42.45, 0.52, 0.80, 1.15);
+  part('EastSteelPrepTop', steel, 3.74, 0.83, 42.45, 0.56, 0.06, 1.20);
+
+  // 图 5 东厅天花板成排日光灯管与白色吸顶摇头电风扇。
+  for (const fx of [-2.10, 1.25]) {
+    for (const z of [37.4, 41.2, 44.6]) {
+      addCeilingFan(fx, z);
+      part('EastCeilingLED', lampMat, fx, clearH - 0.06, z - 0.95, 0.10, 0.06, 1.60);
+    }
   }
 
   // 仅留两个入口；看台和北隔墙之间不再有穿入食堂的中门。
@@ -818,9 +1172,6 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   batches.clear();
 
   // 普通碰撞盒纵向贯穿整栋楼。桌椅、售货机与宿舍门墙只在所在楼层生效。
-  for (const x of tableXs) {
-    for (const z of tableZs) diningBlocks.push([x - 1.78, x + 1.78, z - 1.12, z + 1.12]);
-  }
   const isBlocked = (x, z, r, y) => {
     if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
     const upstairs = y > d.floorYs[1] - 0.85;
