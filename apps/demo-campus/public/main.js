@@ -109,8 +109,10 @@ async function boot() {
   let activeCampusId = initialMap;
 
   const controls = new OrbitControls(perspCamera, renderer.domElement);
+  const touchCameraControls = isMobileTouchUI();
   controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
+  controls.dampingFactor = touchCameraControls ? 0.16 : 0.08;
+  controls.rotateSpeed = touchCameraControls ? -0.55 : 1.0;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.minDistance = 4.5;
   controls.maxDistance = 420;
