@@ -96,7 +96,7 @@ async function boot() {
   scene.fog = new THREE.Fog(TIME_PRESETS.day.bg, 340, 1100);
 
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const perspCamera = new THREE.PerspectiveCamera(36, aspect, 0.25, 1800);
+  const perspCamera = new THREE.PerspectiveCamera(50, aspect, 0.25, 1800);
   const orthoHalfH = 42;
   const orthoCamera = new THREE.OrthographicCamera(-orthoHalfH * aspect, orthoHalfH * aspect, orthoHalfH, -orthoHalfH, 0.25, 1800);
   let activeCamera = perspCamera;
@@ -117,7 +117,7 @@ async function boot() {
   controls.dampingFactor = touchCameraControls ? 0.16 : 0.08;
   controls.rotateSpeed = touchCameraControls ? -0.55 : 1.0;
   controls.maxPolarAngle = Math.PI * 0.485;
-  controls.minDistance = 4.5;
+  controls.minDistance = 3.0;
   controls.maxDistance = 420;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   renderer.domElement.style.touchAction = 'none';
@@ -142,7 +142,7 @@ async function boot() {
     const indoors = activeCamera === perspCamera && activeWorld?.isIndoors?.(player.position);
     if (indoors && outdoorDistance === null) {
       outdoorDistance = perspCamera.position.distanceTo(controls.target);
-      controls.maxDistance = 5.8;
+      controls.maxDistance = 5.2;
       controls.maxPolarAngle = Math.PI * 0.42;
     } else if (!indoors) {
       leaveIndoorView();
@@ -266,7 +266,7 @@ async function boot() {
         player.teleport(sp.x, sp.z, sp.yaw ?? Math.PI);
         player.position.y = getUnifiedGroundY(sp.x, sp.z);
         const off = Array.isArray(sp.camOff) && sp.camOff.length === 3 ? sp.camOff : [-34, 24, 42];
-        controls.target.set(sp.x, player.position.y + 1.2, sp.z);
+        controls.target.set(sp.x, player.position.y + 0.98, sp.z);
         activeCamera.position.set(sp.x + off[0], player.position.y + off[1], sp.z + off[2]);
         controls.update();
       }
@@ -536,7 +536,7 @@ async function boot() {
     } else {
       activeCamera.position.set(p.x - 32, p.y + 24, p.z + 40);
     }
-    controls.target.set(p.x, p.y + 1.2, p.z);
+    controls.target.set(p.x, p.y + 0.98, p.z);
     controls.update();
   }
 
@@ -558,7 +558,7 @@ async function boot() {
       const gy = getUnifiedGroundY(x, z, y);
       player.teleport(x, z, yaw);
       player.position.y = gy;
-      controls.target.set(x, gy + 1.2, z);
+      controls.target.set(x, gy + 0.98, z);
       activeCamera.position.set(x + camOff[0], gy + camOff[1], z + camOff[2]);
       controls.update();
     },
@@ -659,7 +659,7 @@ async function boot() {
     trigger({ x, z, yaw, camOff, savedView }) {
       if (!camOff && savedView) {
         const delta = savedView.pos.clone().sub(savedView.target);
-        camOff = [delta.x, delta.y + 1.2, delta.z];
+        camOff = [delta.x, delta.y + 0.98, delta.z];
       }
       controls.enabled = true;
       bridge.teleportTo({ x, z, yaw, camOff });
@@ -715,7 +715,7 @@ async function boot() {
       const off = Array.isArray(st.camOff) && st.camOff.length === 3 ? st.camOff : [-45, 36, 55];
       player.teleport(x, z, Number.isFinite(st.yaw) ? st.yaw : player.facingYaw);
       player.position.y = getUnifiedGroundY(x, z, y);
-      controls.target.set(x, y + 1.0, z);
+      controls.target.set(x, y + 0.98, z);
       activeCamera.position.set(x + off[0], y + off[1], z + off[2]);
       activeCamera.lookAt(controls.target);
       controls.update();

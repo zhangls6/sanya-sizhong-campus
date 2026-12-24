@@ -6522,7 +6522,7 @@ export function initCampusGameUI(opts) {
       if (!o.inited || !o.mesh.visible) continue;
       const baseY = o.gy ?? 0.08;
       _pickP0.set(o.wx, baseY + 0.1, o.wz).project(cam);
-      _pickP1.set(o.wx, baseY + 1.85, o.wz).project(cam);
+      _pickP1.set(o.wx, baseY + 1.48, o.wz).project(cam);
       if (_pickP0.z > 1 || _pickP0.z < -1) continue;
       const x0 = (_pickP0.x * 0.5 + 0.5) * viewW;
       const yBot = (-_pickP0.y * 0.5 + 0.5) * viewH;
@@ -10840,7 +10840,7 @@ export function initCampusGameUI(opts) {
         remoteDispName = `${remoteDispName} (${o.carSeatCount}/${o.carMaxSeats || (o.vehicleCtrl.isCar ? 4 : 2)})`;
       }
       const remSignOff = (o.patrol?.ns && !o.vehicleCtrl) ? 0.56 : 0;
-      projectOverhead(o.domEl, o.wx, gy + 2.02 + remHeadOff + remSignOff, o.wz, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH, o.patrol, o.snowHp ?? 5);
+      projectOverhead(o.domEl, o.wx, gy + 1.62 + remHeadOff + remSignOff, o.wz, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH, o.patrol, o.snowHp ?? 5);
     }
 
     // Pass 2B：更新手拉手被携带远端同伴（紧贴领航者右手边 0.62m 同步起飞/弹跳）
@@ -10898,7 +10898,7 @@ export function initCampusGameUI(opts) {
           applyHandHoldOverlay(limbs, 'partner', false);
         }
         const remoteDispName = (o.name && o.name !== '访客') ? o.name : tr('访客');
-        projectOverhead(o.domEl, px, ldr.gy + 2.02 + (ldr.isFly ? 0.16 : 0), pz, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH, o.patrol, o.snowHp ?? 5);
+        projectOverhead(o.domEl, px, ldr.gy + 1.62 + (ldr.isFly ? 0.16 : 0), pz, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH, o.patrol, o.snowHp ?? 5);
       } else {
         o.mesh.visible = false;
         if (o.domEl?.wrap) o.domEl.wrap.style.display = 'none';
@@ -10975,7 +10975,7 @@ export function initCampusGameUI(opts) {
           if (sayA > 0.02) {
             const headOff = getActionHeadOffset('drive_car', drv.carKind) + 0.36;
             const remoteDispName = (o.name && o.name !== '访客') ? o.name : tr('访客');
-            projectOverhead(o.domEl, drv.wx, drv.gy + 2.02 + headOff, drv.wz, remoteDispName, o.say, sayA, '', cam, viewW, viewH);
+            projectOverhead(o.domEl, drv.wx, drv.gy + 1.62 + headOff, drv.wz, remoteDispName, o.say, sayA, '', cam, viewW, viewH);
           } else if (o.domEl?.wrap) {
             o.domEl.wrap.style.display = 'none';
           }
@@ -10988,7 +10988,7 @@ export function initCampusGameUI(opts) {
           const headOff = getActionHeadOffset(drv.isScooter ? 'ride_scooter' : 'ride_bike') + 0.34;
           const sinY = Math.sin(drv.yaw), cosY = Math.cos(drv.yaw);
           const remoteDispName = (o.name && o.name !== '访客') ? o.name : tr('访客');
-          projectOverhead(o.domEl, drv.wx - sinY * 0.48, drv.gy + 2.02 + headOff, drv.wz - cosY * 0.48, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH);
+          projectOverhead(o.domEl, drv.wx - sinY * 0.48, drv.gy + 1.62 + headOff, drv.wz - cosY * 0.48, remoteDispName, o.say, sayA, o.sign, cam, viewW, viewH);
         }
       } else {
         o.mesh.visible = false;
@@ -11053,7 +11053,7 @@ export function initCampusGameUI(opts) {
       projectOverhead(
         selfState.domEl,
         sx,
-        player.position.y + 2.02 + selfActHeadOff + selfSignOff + (isPillionSelf ? 0.34 : 0),
+        player.position.y + 1.62 + selfActHeadOff + selfSignOff + (isPillionSelf ? 0.34 : 0),
         sz,
         selfName,
         selfState.say,

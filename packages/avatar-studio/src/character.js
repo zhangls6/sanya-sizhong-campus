@@ -27,6 +27,9 @@ import {
   resolveEventKeyCode,
 } from '../../art-engine/src/campus-keybinds.js';
 
+export const HUMAN_WORLD_SCALE = 0.78;
+export const HUMAN_COLLISION_RADIUS = 0.25;
+
 /**
  * 校园 v6.1 高精度分节低模 3D 角色与全场地真实运动互动系统
  * - 1:1 真实人体身高（~1.75m）：圆润塑形头+脖子+耳朵+分层发型/帽饰、收腰条纹/拼接上衣+双肩书包背带、
@@ -1232,6 +1235,7 @@ export function createPixelHuman3D(opts = {}) {
   const g = new THREE.Group();
   const isAmb = !!cfg.ambientNpc;
   const isPreview = !!cfg.previewMode;
+  const worldScale = Number.isFinite(cfg.worldScale) ? cfg.worldScale : (isPreview ? 1 : HUMAN_WORLD_SCALE);
   const isSilOnly = !!cfg.silhouetteOnly;
   const needMutableSkin = !isSilOnly && (!!cfg.isPlayer || isPreview || !!cfg.mutableOutfit);
 
@@ -1854,6 +1858,7 @@ export function createPixelHuman3D(opts = {}) {
   if (!isPreview && opts.planarShadow !== false) ALL_PLANAR_HUMANS.add(g);
   if (isAmb && useAtlas && mSkinAtlas) g.userData.drawMergedStatic = true;
   else if (!isAmb && !isPreview && !isSilOnly && useAtlas) mergeHumanDrawCalls(g);
+  if (worldScale !== 1) g.scale.setScalar(worldScale);
   return g;
 }
 
@@ -3997,8 +4002,8 @@ export class PlayerController {
     this._airVelX = 0;
     this._airVelZ = 0;
     this._poseBlend = 0;
-    this.walkSpeed = 6.4;
-    this.runSpeed = 11.5;
+    this.walkSpeed = 3.6;
+    this.runSpeed = 6.8;
     this._curSpeed = 0;
     this.skating = false;
     this._skateVx = 0;
@@ -4033,6 +4038,7 @@ export class PlayerController {
 
     this.human = createPixelHuman3D({
       ...OUTFIT_DEFAULTS,
+      worldScale: HUMAN_WORLD_SCALE,
       isPlayer: true,
       showHeadband: true,
     });
@@ -4043,6 +4049,7 @@ export class PlayerController {
       isPlayer: false,
       showHeadband: true,
       previewMode: true,
+      worldScale: HUMAN_WORLD_SCALE,
       silhouetteOnly: true,
     });
     const patchSilDepthBias = (mat, biasMeters = 1.35) => {
@@ -4155,11 +4162,9 @@ export class PlayerController {
   }
 
   setSpeedMode(mode) {
-    // 严格 6 级速度阶梯（步行 3 档严格低于各类载具，拉大档位区分度且保留 6.4 默认步行手感）：
-    // 慢走 3.5/6.8 < 普通 6.4/11.5 < 快走 9.8/15.0 < 自行车 14.5/19.5 < 电瓶车 21.5/28.0(执勤23/30) < 汽车 29~34 / 36.5~42.5
-    if (mode === 'slow') { this.walkSpeed = 3.5; this.runSpeed = 6.8; }
-    else if (mode === 'fast' || mode === 'swift') { this.walkSpeed = 9.8; this.runSpeed = 15.0; }
-    else { this.walkSpeed = 6.4; this.runSpeed = 11.5; }
+    if (mode === 'slow') { this.walkSpeed = 2.2; this.runSpeed = 4.2; }
+    else if (mode === 'fast' || mode === 'swift') { this.walkSpeed = 6.2; this.runSpeed = 10.5; }
+    else { this.walkSpeed = 3.6; this.runSpeed = 6.8; }
   }
 
   setTouchJoy(nx = 0, ny = 0, mag = 0, running = false, active = false) {
@@ -4411,7 +4416,7 @@ export class PlayerController {
     ];
     for (let i = 0; i < candidates.length; i++) {
       const [cx, cz] = candidates[i];
-      if (!this._blocked(cx, cz, ey, 0.30)) {
+      if (!this._blocked(cx, cz, ey, HUMAN_COLLISION_RADIUS)) {
         const gy = this.getGroundY ? this.getGroundY(cx, cz, ey) : ey;
         this.position.set(cx, gy, cz);
         this.root.position.copy(this.position);
@@ -4486,7 +4491,7 @@ export class PlayerController {
     ctrl.group.rotation.order = 'YXZ';
     this.root.add(ctrl.group);
 
-    const colR = ctrl.isCar ? (ctrl.meta?.colRadius || 0.72) : 0.30;
+    const colR = ctrl.isCar ? (ctrl.meta?.colRadius || 0.72) : HUMAN_COLLISION_RADIUS;
     if (snapPos && Number.isFinite(snapPos.x) && Number.isFinite(snapPos.z)) {
       const tx = snapPos.x;
       const tz = snapPos.z;
@@ -4791,7 +4796,7 @@ export class PlayerController {
       ];
       for (let i = 0; i < candidates.length; i++) {
         const [cx, cz] = candidates[i];
-        if (!isInsideParked(cx, cz) && !this._blocked(cx, cz, exitCarY, 0.30)) {
+        if (!isInsideParked(cx, cz) && !this._blocked(cx, cz, exitCarY, HUMAN_COLLISION_RADIUS)) {
           const gy = this.getGroundY ? this.getGroundY(cx, cz, exitCarY) : exitCarY;
           this.position.set(cx, gy, cz);
           this.root.position.copy(this.position);
@@ -4807,7 +4812,7 @@ export class PlayerController {
       const lx = rx * cosY - rz * sinY;
       const lz = rx * sinY + rz * cosY;
       const insideCar = Math.abs(lx) < rec.halfWid + 0.42 && Math.abs(lz) < rec.halfLen + 0.42;
-      if (insideCar || this._blocked(this.position.x, this.position.z, this.position.y, 0.30)) {
+      if (insideCar || this._blocked(this.position.x, this.position.z, this.position.y, HUMAN_COLLISION_RADIUS)) {
         const sideD = rec.halfWid + 0.72;
         const endD = rec.halfLen + 0.78;
         const candidates = [
@@ -4818,7 +4823,7 @@ export class PlayerController {
         ];
         for (let i = 0; i < candidates.length; i++) {
           const [cx, cz] = candidates[i];
-          if (!this._blocked(cx, cz, this.position.y, 0.30)) {
+          if (!this._blocked(cx, cz, this.position.y, HUMAN_COLLISION_RADIUS)) {
             const gy = this.getGroundY ? this.getGroundY(cx, cz, this.position.y) : this.position.y;
             this.position.set(cx, gy, cz);
             this.root.position.copy(this.position);
@@ -5017,7 +5022,7 @@ export class PlayerController {
     if (!this._inAnyBounds(x, z)) return true;
     const r = customR != null
       ? customR
-      : (this.vehicle?.isCar ? (this.vehicle.carMeta?.colRadius || 0.72) : 0.30);
+      : (this.vehicle?.isCar ? (this.vehicle.carMeta?.colRadius || 0.72) : HUMAN_COLLISION_RADIUS);
     const CS = this._colliderCell;
     const x0 = Math.floor((x - r) / CS), x1 = Math.floor((x + r) / CS);
     const z0 = Math.floor((z - r) / CS), z1 = Math.floor((z + r) / CS);
@@ -6135,8 +6140,8 @@ export class PlayerController {
       }
       if (this.isMoving) {
         this.facingYaw = smoothYaw(this.facingYaw, Math.atan2(mx, mz), dt * 15);
-        const strideMul = THREE.MathUtils.clamp(speed / (effSprint ? 11.5 : 6.4), 0.55, 1.45);
-        this.walkPhase += dt * (effSprint ? 13.5 : 9.2) * strideMul;
+        const strideMul = THREE.MathUtils.clamp(speed / (effSprint ? 6.8 : 3.6), 0.55, 1.45);
+        this.walkPhase += dt * (effSprint ? 10.2 : 6.8) * strideMul;
       }
     } else if (this._airborne && (Math.abs(this._airVelX) > 0.15 || Math.abs(this._airVelZ) > 0.15)) {
       // 空中短暂松开方向键时保留剑网3/魔兽式自然惯性前滑，避免半空急停发僵
