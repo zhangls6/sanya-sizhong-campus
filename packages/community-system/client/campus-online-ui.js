@@ -127,7 +127,7 @@ const GRAD_YEAR_PRESETS = [
   '2026级', '2025级', '2024级', '2023级', '2022级', '2021级', '2020级', '2019级', '硕博研究生', '已毕业校友',
 ];
 
-const LOCAL_OUTFIT_KEY = 'campus3d_outfit_v1';
+const LOCAL_OUTFIT_KEY = 'campus3d_outfit_v2';
 const LOCAL_AVATAR_KEY = 'campus3d_idphoto_bg_v2';
 const LOCAL_SET_KEY    = 'campus3d_set_v1';
 
@@ -197,7 +197,7 @@ function drawPixelMiniCell(ctx, ox, oy, dir, frame, cfg) {
     fill(4, 18 + bob, 8, 1, cfg.stripeColor || '#dce8f8');
     fill(6, 13 + bob, 1, 8, cfg.stripeColor || '#dce8f8');
     fill(9, 13 + bob, 1, 8, cfg.stripeColor || '#dce8f8');
-  } else if (cfg.stripeColor) {
+  } else if (cfg.stripeColor && Number(cfg.hdCharId) !== 0) {
     fill(5, 15 + bob, 6, 1, cfg.stripeColor);
   }
   if (cfg.collarColor) fill(5, 13 + bob, 6, 2, cfg.collarColor);
@@ -216,14 +216,16 @@ function drawPixelMiniCell(ctx, ox, oy, dir, frame, cfg) {
     fill(5, 24 + bob, 3, 3, skin);
     fill(8, 24 + bob, 3, 3, skin);
   }
+  const sleeveHeight = cfg.shortSleeve ? 4 : 7;
+  const forearmHeight = cfg.shortSleeve ? 5 : 2;
   if (dir === 0 || dir === 2) {
-    fill(2, 14 + bob + (step > 0 ? 1 : 0), 2, 7, sleeve);
-    fill(2, 20 + bob + (step > 0 ? 1 : 0), 2, 2, skin);
-    fill(12, 14 + bob + (step < 0 ? 1 : 0), 2, 7, sleeve);
-    fill(12, 20 + bob + (step < 0 ? 1 : 0), 2, 2, skin);
+    fill(2, 14 + bob + (step > 0 ? 1 : 0), 2, sleeveHeight, sleeve);
+    fill(2, 14 + bob + sleeveHeight + (step > 0 ? 1 : 0), 2, forearmHeight, skin);
+    fill(12, 14 + bob + (step < 0 ? 1 : 0), 2, sleeveHeight, sleeve);
+    fill(12, 14 + bob + sleeveHeight + (step < 0 ? 1 : 0), 2, forearmHeight, skin);
   } else {
-    fill(6 - step, 14 + bob, 3, 7, sleeve);
-    fill(6 - step, 20 + bob, 3, 2, skin);
+    fill(6 - step, 14 + bob, 3, sleeveHeight, sleeve);
+    fill(6 - step, 14 + bob + sleeveHeight, 3, forearmHeight, skin);
   }
   if (cfg.backpack && dir === 2) {
     fill(4, 14 + bob, 8, 7, cfg.packColor || pack);
@@ -7701,7 +7703,7 @@ export function initCampusGameUI(opts) {
   selfState.domEl = createOverheadDom(true);
 
   function spawnRemote(id, name = '访客') {
-    const mesh = createPixelHuman3D({ ...DEFAULT_OUTFIT, stripeColor: '#f2f4f8', shoeColor: '#243045', planarShadow: false });
+    const mesh = createPixelHuman3D({ ...DEFAULT_OUTFIT, planarShadow: false });
     disableRemoteRealtimeShadows(mesh);
     remoteGroup.add(mesh);
     const domEl = createOverheadDom(false);

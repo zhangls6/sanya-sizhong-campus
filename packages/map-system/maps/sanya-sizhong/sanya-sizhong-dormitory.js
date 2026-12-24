@@ -7,13 +7,17 @@ export const SANYA_DORMITORY = Object.freeze({
   maxX: 4.4,
   minZ: 32.4,
   maxZ: 46.6,
-  baseY: 0.10,
-  floorYs: Object.freeze([0.10, 3.70, 6.85, 10.00, 13.15, 16.30]),
-  stairXs: Object.freeze([-40.05, -6.95]),
-  entranceHalfWidth: 2.45,
-  roomWallZ: 37.30,
-  stairNorthZ: 34.10,
-  stairLandingZ: 39.50,
+  groundY: 0.10,
+  baseY: 0.85,
+  floorYs: Object.freeze([0.85, 3.95, 7.05, 10.15, 13.25, 16.35]),
+  entrances: Object.freeze([
+    Object.freeze({ id: 'west', minX: -50.6, maxX: -46.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
+    Object.freeze({ id: 'east', minX: 0.6, maxX: 3.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
+  ]),
+  stairXs: Object.freeze([-39.4, -6.95]),
+  roomWallZ: 35.45,
+  stairNorthZ: 35.40,
+  stairLandingZ: 40.80,
   stairLaneOffsetX: 0.92,
   stairLaneHalfWidth: 0.78,
   stairOpeningHalfWidthX: 1.82,
@@ -39,7 +43,15 @@ export function dormitoryFloorAt(x, z, y) {
  */
 export function getSanyaDormitoryGroundY(wx, wz, refY = SANYA_DORMITORY.baseY) {
   const d = SANYA_DORMITORY;
-  if (wx < d.minX || wx > d.maxX || wz < d.minZ || wz > d.maxZ) return null;
+  if (wx < d.minX || wx > d.maxX || wz > d.maxZ) return null;
+  if (wz <= d.minZ) {
+    for (const e of d.entrances) {
+      if (wx < e.minX || wx > e.maxX || wz < e.stepStartZ) continue;
+      const t = Math.max(0, Math.min(1, (wz - e.stepStartZ) / (d.minZ - e.stepStartZ)));
+      return d.groundY + (d.baseY - d.groundY) * t;
+    }
+    if (wz < d.minZ) return null;
+  }
 
   const yRef = Number.isFinite(refY) ? refY : d.baseY;
   const supportY = d.floorYs[dormitoryFloorAt(wx, wz, yRef)] ?? d.baseY;

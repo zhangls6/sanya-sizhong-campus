@@ -186,7 +186,7 @@ function paintSkinAtlas(ctx, cfg) {
   ctx.imageSmoothingEnabled = false;
 
   const id = Number(cfg.hdCharId) || 0;
-  const isSportNpc = Boolean(cfg.shortSleeve) && id === 0 && !cfg.plaid && !cfg.longCoat;
+  const isSportNpc = Boolean(cfg.shortSleeve) && Boolean(cfg.ambientNpc) && id === 0 && !cfg.plaid && !cfg.longCoat;
   const fem = isFeminineOutfit(cfg);
   const hs = cfg.hairStyle || 'short';
 
@@ -519,26 +519,21 @@ function paintSkinAtlas(ctx, cfg) {
       px(ctx, bx, by, 6, 10, 4, 5, stripe);
       px(ctx, bx, by, 7, 11, 2, 3, shirt);
     } else if (id === 0) {
-      // #0 学院蓝白棒球服：罗纹条纹领 + 前襟白按扣 + 校徽绣标 + 斜袋边 + 条纹下摆
-      px(ctx, fx, fy, 4, 0, 8, 2, stripe);
-      px(ctx, fx, fy, 5, 0, 6, 1, shirtDeep);
-      px(ctx, fx, fy, 7, 2, 2, 16, shirtSh);
-      for (const y of [4, 8, 12, 15]) dot(ctx, fx, fy, 8, y, stripe); // 金属按扣
-      // 左胸学院像素小徽章
-      px(ctx, fx, fy, 10, 4, 3, 4, stripe);
-      dot(ctx, fx, fy, 11, 5, shirt);
-      dot(ctx, fx, fy, 11, 6, shirt);
-      // 斜插口袋白边
-      px(ctx, fx, fy, 2, 13, 3, 1, stripe);
-      px(ctx, fx, fy, 11, 13, 3, 1, stripe);
-      // 下摆蓝白双罗纹
-      px(ctx, fx, fy, 0, 18, 16, 1, stripe);
-      px(ctx, bx, by, 0, 18, 16, 1, stripe);
-      px(ctx, sx, sy, 0, 18, 10, 1, stripe);
-      // 背后运动编号条纹
-      px(ctx, bx, by, 4, 5, 8, 2, stripe);
-      px(ctx, bx, by, 6, 9, 4, 5, stripe);
-      px(ctx, bx, by, 7, 10, 2, 3, shirt);
+      // 四中夏季短袖校服：纯白 Polo 衫底色（保留 fillGarmentBase 立体明暗与换色联动）、藏蓝红白细边翻领、左胸深藏蓝「4」校徽、干净纯白下摆与后背
+      px(ctx, fx, fy, 4, 0, 8, 2, collar);
+      px(ctx, fx, fy, 3, 0, 1, 2, '#ffffff');
+      px(ctx, fx, fy, 12, 0, 1, 2, '#ffffff');
+      px(ctx, fx, fy, 4, 2, 8, 1, stripe);
+      px(ctx, fx, fy, 6, 0, 4, 1, skinSh);
+      px(ctx, fx, fy, 7, 3, 2, 6, shirtSh);
+      for (const y of [4, 7]) dot(ctx, fx, fy, 8, y, '#ffffff');
+      // 角色左胸（正面图右侧 x=10..12）深藏蓝像素「4」校徽
+      px(ctx, fx, fy, 10, 5, 1, 3, collar);
+      px(ctx, fx, fy, 10, 7, 3, 1, collar);
+      px(ctx, fx, fy, 12, 5, 1, 4, collar);
+      // 背面后领口翻领边，衣身与下摆保持干净纯白
+      px(ctx, bx, by, 4, 0, 8, 2, collar);
+      px(ctx, bx, by, 4, 2, 8, 1, stripe);
     } else if (id === 1) {
       // #1 双马尾红连帽卫衣：卫衣抽绳 + 金属绳头 + 袋鼠兜 + 背后帽兜褶皱
       px(ctx, fx, fy, 4, 0, 8, 3, shirtDeep);
@@ -650,15 +645,25 @@ function paintSkinAtlas(ctx, cfg) {
       dot(ctx, fx, fy, 2, 9, packHi);
       dot(ctx, fx, fy, 12, 9, packHi);
     } else if (id === 8) {
-      // #8 寸头拼色冲锋衣：撞色深胸轭 + 白运动横条 + 压胶胸兜拉链
-      px(ctx, fx, fy, 0, 0, 16, 6, shirtDeep);
-      px(ctx, bx, by, 0, 0, 16, 6, shirtDeep);
-      px(ctx, fx, fy, 0, 6, 16, 2, stripe);
-      px(ctx, bx, by, 0, 6, 16, 2, stripe);
-      px(ctx, sx, sy, 0, 6, 10, 2, stripe);
-      px(ctx, fx, fy, 7, 2, 2, 17, '#1a202c');
-      px(ctx, fx, fy, 10, 10, 4, 1, stripe);
-      px(ctx, fx, fy, 2, 13, 3, 1, stripeSh);
+      // 四中深色校服外套：深藏黑蓝拉链开襟（保留立体明暗与换色联动）+ 白色 Polo 内搭 + 左胸白「4」校徽 + 侧面宽白条
+      px(ctx, fx, fy, 5, 0, 6, 20, stripe);
+      px(ctx, fx, fy, 6, 0, 4, 2, collar);
+      px(ctx, fx, fy, 4, 0, 1, 20, shirtDeep);
+      px(ctx, fx, fy, 11, 0, 1, 20, shirtDeep);
+      for (const y of [4, 8, 12, 16]) {
+        dot(ctx, fx, fy, 4, y, '#aeb7c5');
+        dot(ctx, fx, fy, 11, y, '#aeb7c5');
+      }
+      // 角色左胸（正面图右侧 x=10..12）白色像素「4」校徽
+      px(ctx, fx, fy, 11, 5, 1, 3, stripe);
+      px(ctx, fx, fy, 11, 7, 3, 1, stripe);
+      px(ctx, fx, fy, 13, 5, 1, 4, stripe);
+      // 侧面与下摆白色拼接条
+      px(ctx, sx, sy, 2, 0, 2, 18, stripe);
+      px(ctx, sx, sy, 6, 0, 2, 18, stripe);
+      px(ctx, fx, fy, 0, 18, 4, 1, stripeSh);
+      px(ctx, fx, fy, 12, 18, 4, 1, stripeSh);
+      px(ctx, bx, by, 0, 18, 16, 1, stripeSh);
     } else if (id === 9) {
       // #9 复古牛仔外套叠穿白卫衣：翻领 + 铜扣 + 双胸翻盖兜 + 竖向缝线
       px(ctx, fx, fy, 5, 0, 6, 18, stripe); // 叠穿奶白内搭
@@ -793,26 +798,48 @@ function paintSkinAtlas(ctx, cfg) {
   // 3. 双节手臂 & 像素手（袖口罗纹 + 缝线 + 指节微阴影）
   // =========================================================================
   {
-    const paintSleeve = (key, w, h, hasCuff, isPlaid) => {
+    const paintSleeve = (key, w, h, hasCuff, isPlaid, isShortUniform = false) => {
       const [ox, oy] = SKIN_TILES[key];
-      px(ctx, ox, oy, 0, 0, w, h, sleeve);
+      const clothH = isShortUniform ? 11 : h;
+      if (isShortUniform) {
+        // 短袖下方 3px 绘肤色与裸小臂无缝衔接，彻底杜绝透明黑边
+        px(ctx, ox, oy, 0, 0, w, h, skin);
+        px(ctx, ox, oy, 0, 0, 1, h, skinSh);
+        px(ctx, ox, oy, w - 1, 0, 1, h, skinSh);
+        px(ctx, ox, oy, 2, clothH, Math.max(2, w - 4), h - clothH, skinHi);
+      }
+      px(ctx, ox, oy, 0, 0, w, clothH, sleeve);
       if (isPlaid) {
-        for (let y = 0; y < h; y += 4) px(ctx, ox, oy, 0, y, w, 1, stripe);
-        for (let x = 0; x < w; x += 3) px(ctx, ox, oy, x, 0, 1, h, sleeveDeep);
+        for (let y = 0; y < clothH; y += 4) px(ctx, ox, oy, 0, y, w, 1, stripe);
+        for (let x = 0; x < w; x += 3) px(ctx, ox, oy, x, 0, 1, clothH, sleeveDeep);
       } else {
-        px(ctx, ox, oy, 0, 0, 1, h, sleeveSh);
-        px(ctx, ox, oy, w - 1, 0, 1, h, sleeveDeep);
+        px(ctx, ox, oy, 0, 0, 1, clothH, sleeveSh);
+        px(ctx, ox, oy, w - 1, 0, 1, clothH, sleeveDeep);
         px(ctx, ox, oy, 2, 1, Math.max(1, w - 4), 2, sleeveHi);
         if (id === 5) px(ctx, ox, oy, 0, 3, w, 2, stripe); // 运动袖条纹
+        if (id === 8) {
+          px(ctx, ox, oy, 0, 1, 2, clothH - 3, stripe);
+          if (w > 6) px(ctx, ox, oy, w - 2, 1, 2, clothH - 3, stripe);
+        }
+      }
+      if (isShortUniform) {
+        // 四中夏季短袖袖口：深藏蓝 + 细暗红滚边
+        px(ctx, ox, oy, 0, clothH - 2, w, 1, collar);
+        px(ctx, ox, oy, 0, clothH - 1, w, 1, stripe);
       }
       if (hasCuff) {
-        const cuffCol = id === 0 ? shirt : id === 4 ? collar : id === 11 ? stripe : sleeveDeep;
+        const cuffCol = id === 0 ? collar : id === 4 ? collar : id === 11 ? stripe : sleeveDeep;
         px(ctx, ox, oy, 0, h - 2, w, 2, cuffCol);
         if (id === 0 || id === 4) px(ctx, ox, oy, 0, h - 2, w, 1, '#ffffff');
+        if (id === 8) {
+          px(ctx, ox, oy, 0, h - 3, w, 1, stripe);
+          px(ctx, ox, oy, 0, h - 1, w, 1, stripe);
+        }
       }
     };
-    paintSleeve('arm_up_f', 6, 14, false, !!cfg.plaid);
-    paintSleeve('arm_up_s', 8, 14, false, !!cfg.plaid);
+    const isShortUniformSleeve = Boolean(cfg.shortSleeve) && id === 0 && !isSportNpc;
+    paintSleeve('arm_up_f', 6, 14, false, !!cfg.plaid, isShortUniformSleeve);
+    paintSleeve('arm_up_s', 8, 14, false, !!cfg.plaid, isShortUniformSleeve);
     paintSleeve('arm_lo_f', 6, 10, true, !!cfg.plaid);
     paintSleeve('arm_lo_s', 8, 10, true, !!cfg.plaid);
     {

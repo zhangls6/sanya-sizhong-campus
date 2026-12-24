@@ -331,12 +331,9 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   addBleacherRun(-38.2, -28.6, 13.45, +1);
   addBleacherRun(-27.2, -17.6, 13.45, +1);
   addBleacherRun(-16.2,  -6.2, 13.45, +1);
-  // 看台和碰撞一起避开两座楼梯，保留食堂正门的通道。
-  const [westStair, eastStair] = SANYA_DORMITORY.stairXs;
-  const gap = SANYA_DORMITORY.entranceHalfWidth;
-  addBleacherRun(westStair + gap, -27.2, 32.15, -1);
-  addBleacherRun(-19.8, eastStair - gap, 32.15, -1);
-  addBleacherRun(eastStair + gap, 4.2, 32.15, -1);
+  // 连续看台与碰撞共用两入口内缘，各退 20cm 给扶手。
+  const [west, east] = SANYA_DORMITORY.entrances;
+  addBleacherRun(west.maxX + 0.2, east.minX - 0.2, 32.15, -1);
 
   // 4) 篮球场东北角贴综合楼南墙的蓝白活动板房（图 14 右上角实拍！）
   const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });

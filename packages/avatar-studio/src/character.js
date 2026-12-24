@@ -57,11 +57,12 @@ export const CAMPUS_13_OUTFITS = [
     hdCharId: 0,
     id: 'campus_varsity',
     cfg: {
-      hdCharId: 0, hairStyle: 'cap', hairColor: '#261e1b', capColor: '#2d68c4', beanieColor: '#d45828',
-      shirtColor: '#2d68c4', sleeveColor: '#f2f4f8', stripeColor: '#f2f4f8',
-      pantsColor: '#2b3a54', shoeColor: '#2d68c4',
+      hdCharId: 0, hairStyle: 'short', hairColor: '#1f1d20', capColor: '#2d68c4', beanieColor: '#d45828',
+      shirtColor: '#f4f7fb', sleeveColor: '#f4f7fb', stripeColor: '#9e2b36',
+      pantsColor: '#1b1d22', shoeColor: '#22262e',
+      shortSleeve: true, sleeveless: false, shorts: false,
       skirt: false, longCoat: false, glasses: false, plaid: false,
-      collarColor: '', scarfColor: '', headbandColor: '#d93842',
+      collarColor: '#1e2942', scarfColor: '', headbandColor: '#d93842',
       backpack: false, packColor: '#3b4859',
       customHairColor: '', customShirtColor: '', customPantsColor: '',
     },
@@ -161,11 +162,12 @@ export const CAMPUS_13_OUTFITS = [
     hdCharId: 8,
     id: 'crew_windbreaker',
     cfg: {
-      hdCharId: 8, hairStyle: 'crew', hairColor: '#1d1b1e', capColor: '#2b3e58', beanieColor: '#2b3e58',
-      shirtColor: '#2b3e58', sleeveColor: '#1e2838', stripeColor: '#e6ebf0',
-      pantsColor: '#242c38', shoeColor: '#222832',
+      hdCharId: 8, hairStyle: 'short', hairColor: '#1f1d20', capColor: '#2b3e58', beanieColor: '#2b3e58',
+      shirtColor: '#1d2842', sleeveColor: '#1d2842', stripeColor: '#f4f7fb',
+      pantsColor: '#1b1d22', shoeColor: '#22262e',
+      shortSleeve: false, sleeveless: false, shorts: false,
       skirt: false, longCoat: false, glasses: false, plaid: false,
-      collarColor: '', scarfColor: '', headbandColor: '#e6ebf0',
+      collarColor: '#1d2842', scarfColor: '', headbandColor: '#e6ebf0',
       backpack: false, packColor: '#2e3540',
       customHairColor: '', customShirtColor: '', customPantsColor: '',
     },
@@ -261,7 +263,7 @@ export function getCampusOutfitDefaultColors(hdCharId = 0) {
 export function getCampusOutfitById(hdCharId = 0) {
   const n = CAMPUS_13_OUTFITS.length;
   const idx = (((Number(hdCharId) || 0) % n) + n) % n;
-  return { ...CAMPUS_13_OUTFITS[idx].cfg };
+  return { shortSleeve: false, sleeveless: false, shorts: false, ...CAMPUS_13_OUTFITS[idx].cfg };
 }
 
 /**
@@ -296,8 +298,8 @@ export function buildCampusOutfit(hdCharId = 0, custom = {}) {
   }
   if (customShirtColor) {
     out.shirtColor = customShirtColor;
-    // 除 #1 标志性白袖棒球服外，其余上衣换色时袖子随上衣主色自然明暗联动
-    if (base.hdCharId !== 0) out.sleeveColor = '';
+    // 四中短袖保留白袖，其他上衣的袖色随主色联动。
+    out.sleeveColor = '';
   }
   if (customPantsColor) {
     out.pantsColor = customPantsColor;
@@ -1220,13 +1222,7 @@ export function mergeSilhouetteDrawCalls(sil) {
 export function createPixelHuman3D(opts = {}) {
   const cfg = {
     ...OUTFIT_DEFAULTS,
-    stripeColor: null,     // 可选胸口浅色横条
-    shorts: false,         // true 时穿运动短裤+小腿+白运动袜
-    shortSleeve: false,    // true 时穿短袖露小臂
-    capColor: '#2d68c4',
-    beanieColor: '#d45828',
-    packColor: '#3b4859',
-    shoeColor: '#2d68c4',
+    shortSleeve: opts.hdCharId ? false : OUTFIT_DEFAULTS.shortSleeve,
     skinColor: '#f6cca5',
     ambientNpc: false,     // true 时启用材质共享以支撑全校百名行人 60FPS
     previewMode: false,    // true 时为学生卡/换装独立 3D 预览：标准柔和棚拍材质，不注册全局阴影与表情队列
@@ -4029,7 +4025,7 @@ export class PlayerController {
     this.onVehicleChange = null;
     this.onPassengerLeave = null;
     this.shadeObject = options.shadeObject || null;
-    this.outfit = { ...OUTFIT_DEFAULTS, shoeColor: '#243045' };
+    this.outfit = { ...OUTFIT_DEFAULTS };
 
     this.root = new THREE.Group();
     this.root.name = 'Player_Root';
