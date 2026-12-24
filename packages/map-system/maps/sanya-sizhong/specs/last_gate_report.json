@@ -1,10 +1,10 @@
 {
-  "updatedAt": "2026-12-24T09:15:41.662Z",
+  "updatedAt": "2026-12-24T14:08:12.989Z",
   "campus": "sanya-sizhong",
-  "stage": "any",
+  "stage": "all-gates",
   "pass": true,
   "logicPass": true,
-  "flickerPass": false,
+  "flickerPass": true,
   "failedCount": 0,
   "tickets": []
 }

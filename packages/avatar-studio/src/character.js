@@ -1172,6 +1172,43 @@ export function mergeHumanDrawCalls(human) {
   return mergeHumanMeshesByBone(human, (o) => o.material === p.mSkinAtlas, '_liveMerge');
 }
 
+// 联机静止站姿仅绘制一次。移动或做动作时切回原骨架，换装时再重建站姿。
+export function setRemoteRestPose(human, enabled) {
+  const data = human.userData;
+  const limbs = data.limbs;
+  if (!limbs || !data.parts?.mSkinAtlas) return;
+  if (enabled && !data.restMesh) {
+    resetNeutralPose(limbs);
+    setIceSkatesVisible(limbs, false);
+    const pieces = [];
+    limbs.bodyRoot.traverseVisible((node) => {
+      if (node.isMesh && node.material === data.parts.mSkinAtlas) pieces.push(node);
+    });
+    if (!pieces.length) return;
+    data.restMesh = new THREE.Mesh(buildRigidMergedGeometry(human, pieces), data.parts.mSkinAtlas);
+    data.restMesh.name = 'RemoteRestPose';
+    human.add(data.restMesh);
+  }
+  if (data.restMesh) {
+    data.restMesh.visible = enabled;
+    limbs.bodyRoot.visible = !enabled;
+  }
+}
+
+// 只释放该人物独有的合并几何。材质、皮肤和原始方块由角色系统共享。
+export function disposeRemotePoseGeometry(human, leaving = false) {
+  const data = human.userData;
+  if (data.restMesh) {
+    setRemoteRestPose(human, false);
+    human.remove(data.restMesh);
+    data.restMesh.geometry.dispose();
+    data.restMesh = null;
+  }
+  if (leaving) {
+    for (const piece of data._liveMerge?.merged || []) piece.geometry.dispose();
+  }
+}
+
 // 主角 X-Ray 剪影（填充 + 外描边两层，每帧各 ~33 次 DrawCall）
 export function mergeSilhouetteDrawCalls(sil) {
   if (!HUMAN_DRAW_MERGE || !sil || !sil.userData || !sil.userData.limbs) return 0;
@@ -1817,7 +1854,8 @@ export function createPixelHuman3D(opts = {}) {
     armUpperMeshes, armElbowMeshes, armLowerMeshes, legThighMeshes, legLowerMeshes, legSockMeshes,
   };
   g.userData.isPlayer = !!cfg.isPlayer;
-  if (!isPreview) ALL_PLANAR_HUMANS.add(g);
+  // 联机分身可以跳过逐帧骨骼投影，也无需在离场后由全局集合持有模型。
+  if (!isPreview && opts.planarShadow !== false) ALL_PLANAR_HUMANS.add(g);
   if (isAmb && useAtlas && mSkinAtlas) g.userData.drawMergedStatic = true;
   else if (!isAmb && !isPreview && !isSilOnly && useAtlas) mergeHumanDrawCalls(g);
   return g;

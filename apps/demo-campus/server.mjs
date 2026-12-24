@@ -10,9 +10,11 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -108,57 +110,125 @@ const skinStore = new Map();      // hash -> data:image/png;base64,...
 const MAX_SKINS = 500;
 const MAX_BODY_BYTES = 512 * 1024;
 const GZIP_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
+const gzipAsync = promisify(zlib.gzip);
+const MAX_GZIP_CACHE_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_GZIP_CACHE_BYTES = 32 * 1024 * 1024;
+const staticGzipCache = new Map();
+const staticCacheInFlight = new Map();
+let staticGzipCacheBytes = 0;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(os.tmpdir(), 'sanya-sizhong-campus-data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
-let _saveTimer = null;
+const SKIN_FILE = path.join(DATA_DIR, 'skins.json');
+let saveTimer = null;
+let saving = false;
+let stateDirty = false;
+let skinsDirty = false;
 
-function schedulePersistState() {
-  if (_saveTimer) return;
-  _saveTimer = setTimeout(() => {
-    _saveTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      const payload = {
-        nextUserId,
-        users: [...usersById.values()].slice(-2000),
-        sessions: [...sessions.entries()].slice(-4000),
-        skins: [...skinStore.entries()].slice(-MAX_SKINS),
-        chatHistory: typeof chatHistory !== 'undefined' ? chatHistory.slice(-50) : [],
-      };
-      const tmp = `${STATE_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(payload));
-      fs.renameSync(tmp, STATE_FILE);
-    } catch {}
-  }, 1500);
-  _saveTimer.unref?.();
+// 分批序列化，避免一次生成数十 MB 的字符串挡住联机消息。写完再原子替换旧文件。
+async function* jsonChunks(fields) {
+  let chunk = '{';
+  let first = true;
+  for (const [key, value] of Object.entries(fields)) {
+    chunk += (first ? '' : ',') + JSON.stringify(key) + ':';
+    first = false;
+    if (!Array.isArray(value)) {
+      chunk += JSON.stringify(value);
+      continue;
+    }
+    chunk += '[';
+    for (let i = 0; i < value.length; i++) {
+      chunk += (i ? ',' : '') + JSON.stringify(value[i]);
+      if (chunk.length >= 64 * 1024) {
+        yield Buffer.from(chunk);
+        chunk = '';
+      }
+    }
+    chunk += ']';
+  }
+  yield Buffer.from(chunk + '}');
 }
 
-function loadPersistedState() {
+async function writeSnapshot(file, fields) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  await fsp.writeFile(tmp, jsonChunks(fields));
+  await fsp.rename(tmp, file);
+}
+
+function schedulePersistState(withSkins = false) {
+  stateDirty = true;
+  if (withSkins) skinsDirty = true;
+  if (saving || saveTimer) return;
+  saveTimer = setTimeout(flushState, 1500);
+  saveTimer.unref();
+}
+
+async function flushState() {
+  saveTimer = null;
+  saving = true;
   try {
-    if (!fs.existsSync(STATE_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    if (Number.isInteger(raw.nextUserId) && raw.nextUserId > nextUserId) nextUserId = raw.nextUserId;
-    if (Array.isArray(raw.users)) {
-      for (const u of raw.users) {
-        if (!u || !u.id) continue;
-        usersById.set(u.id, u);
-        if (u.account) usersByAccount.set(String(u.account).toLowerCase(), u);
+    await fsp.mkdir(DATA_DIR, { recursive: true });
+    // 旧存档迁移时先落盘皮肤，成功后才允许从主存档去掉原图。
+    if (skinsDirty) {
+      skinsDirty = false;
+      try {
+        await writeSnapshot(SKIN_FILE, { skins: [...skinStore] });
+      } catch (err) {
+        skinsDirty = true;
+        throw err;
       }
     }
-    if (Array.isArray(raw.sessions)) {
-      for (const [sid, uid] of raw.sessions) {
-        if (sid && usersById.has(uid)) sessions.set(sid, uid);
-      }
+    if (!skinsDirty) {
+      stateDirty = false;
+      await writeSnapshot(STATE_FILE, {
+        nextUserId,
+        users: [...usersById.values()].slice(-2000).map((u) => ({ ...u })),
+        sessions: [...sessions].slice(-4000),
+        chatHistory: chatHistory.slice(-MAX_CHAT_HISTORY),
+      });
     }
-    if (Array.isArray(raw.skins)) {
-      for (const [h, uri] of raw.skins) {
-        if (h && typeof uri === 'string') skinStore.set(h, uri);
-      }
+  } catch (err) {
+    stateDirty = true;
+    console.error('校园存档写入失败，将重试：', err.code || err.message);
+  } finally {
+    saving = false;
+    if (stateDirty || skinsDirty) schedulePersistState();
+  }
+}
+
+async function readSnapshot(file) {
+  try {
+    return JSON.parse(await fsp.readFile(file, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+async function loadPersistedState() {
+  const raw = await readSnapshot(STATE_FILE);
+  if (Number.isInteger(raw?.nextUserId) && raw.nextUserId > nextUserId) nextUserId = raw.nextUserId;
+  if (Array.isArray(raw?.users)) {
+    for (const u of raw.users) {
+      if (!u?.id) continue;
+      usersById.set(u.id, u);
+      if (u.account) usersByAccount.set(String(u.account).toLowerCase(), u);
     }
-    if (Array.isArray(raw.chatHistory) && typeof chatHistory !== 'undefined') {
-      chatHistory.splice(0, chatHistory.length, ...raw.chatHistory.slice(-50));
+  }
+  if (Array.isArray(raw?.sessions)) {
+    for (const [sid, uid] of raw.sessions) {
+      if (sid && usersById.has(uid)) sessions.set(sid, uid);
     }
-  } catch {}
+  }
+  if (Array.isArray(raw?.chatHistory)) chatHistory.push(...raw.chatHistory.slice(-MAX_CHAT_HISTORY));
+
+  const saved = await readSnapshot(SKIN_FILE);
+  const skins = Array.isArray(saved?.skins) ? saved.skins : raw?.skins;
+  if (Array.isArray(skins)) {
+    for (const [hash, uri] of skins.slice(-MAX_SKINS)) {
+      if (hash && typeof uri === 'string') skinStore.set(hash, uri);
+    }
+  }
+  if (Array.isArray(raw?.skins)) schedulePersistState(!Array.isArray(saved?.skins));
 }
 
 function hashPassword(password, salt = crypto.randomBytes(8).toString('hex')) {
@@ -272,12 +342,13 @@ function storeSkinData(dataUri) {
   const s = String(dataUri || '');
   if (!s.startsWith('data:image/png;base64,') || s.length > 256 * 1024) return '';
   const hash = crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
-  if (skinStore.size >= MAX_SKINS && !skinStore.has(hash)) {
+  if (skinStore.has(hash)) return hash;
+  if (skinStore.size >= MAX_SKINS) {
     const firstKey = skinStore.keys().next().value;
     if (firstKey) skinStore.delete(firstKey);
   }
   skinStore.set(hash, s);
-  schedulePersistState();
+  schedulePersistState(true);
   return hash;
 }
 
@@ -308,8 +379,111 @@ function readJsonBody(req) {
 
 function safeResolve(baseDir, reqRelPath) {
   const full = path.resolve(baseDir, '.' + reqRelPath);
-  if (!full.startsWith(baseDir)) return null;
+  if (full !== baseDir && !full.startsWith(baseDir + path.sep)) return null;
   return full;
+}
+
+async function listCompressibleStaticFiles(rootDir) {
+  const files = [];
+  const pending = [rootDir];
+  while (pending.length) {
+    const current = pending.pop();
+    let entries;
+    try { entries = await fsp.readdir(current, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      const fullPath = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        // Three.js 的入口和核心模块位于 vendor/three/build。
+        if (!['.git', 'node_modules', 'raw_assets', 'dist'].includes(entry.name)) pending.push(fullPath);
+      } else if (entry.isFile() && GZIP_EXTS.has(path.extname(entry.name).toLowerCase())) {
+        files.push(fullPath);
+      }
+    }
+  }
+  return files;
+}
+
+async function getStaticCacheEntry(filePath, stat) {
+  if (stat.size > MAX_GZIP_CACHE_FILE_BYTES) return null;
+  const signature = `${stat.size}:${stat.mtimeMs}`;
+  const cached = staticGzipCache.get(filePath);
+  if (cached?.signature === signature) {
+    staticGzipCache.delete(filePath);
+    staticGzipCache.set(filePath, cached);
+    return cached;
+  }
+  const inflight = staticCacheInFlight.get(filePath);
+  if (inflight?.signature === signature) return inflight.promise;
+
+  const promise = (async () => {
+    const raw = await fsp.readFile(filePath);
+    const compressed = await gzipAsync(raw, { level: 6 });
+    if (staticCacheInFlight.get(filePath)?.signature !== signature) return null;
+    const oldEntry = staticGzipCache.get(filePath);
+    const oldSize = oldEntry?.gzip?.length || 0;
+    if (oldEntry) {
+      staticGzipCache.delete(filePath);
+      staticGzipCacheBytes -= oldSize;
+    }
+    while (staticGzipCacheBytes + compressed.length > MAX_GZIP_CACHE_BYTES) {
+      const [oldest, entry] = staticGzipCache.entries().next().value;
+      staticGzipCache.delete(oldest);
+      staticGzipCacheBytes -= entry.gzip.length;
+    }
+    const entry = {
+      signature,
+      etag: `W/"${crypto.createHash('sha256').update(raw).digest('hex')}"`,
+      gzip: compressed,
+    };
+    staticGzipCache.set(filePath, entry);
+    staticGzipCacheBytes += compressed.length;
+    return entry;
+  })();
+  staticCacheInFlight.set(filePath, { signature, promise });
+  try {
+    return await promise;
+  } finally {
+    if (staticCacheInFlight.get(filePath)?.promise === promise) staticCacheInFlight.delete(filePath);
+  }
+}
+
+async function prewarmStaticGzipCache() {
+  const roots = [PUBLIC_DIR, path.join(REPO_ROOT, 'packages'), path.join(REPO_ROOT, 'vendor'), path.join(REPO_ROOT, 'docs')];
+  const files = (await Promise.all(roots.map(listCompressibleStaticFiles))).flat();
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(2, files.length) }, async () => {
+    while (cursor < files.length) {
+      const filePath = files[cursor++];
+      try {
+        const stat = await fsp.stat(filePath);
+        await getStaticCacheEntry(filePath, stat);
+      } catch {}
+    }
+  });
+  await Promise.all(workers);
+  console.log(`Static gzip cache ready: ${staticGzipCache.size} files, ${Math.round(staticGzipCacheBytes / 1024)} KiB`);
+}
+
+function acceptsGzip(header) {
+  let wildcard = false;
+  for (const item of String(header || '').toLowerCase().split(',')) {
+    const [coding, ...params] = item.trim().split(/\s*;\s*/);
+    if (coding !== 'gzip' && coding !== '*') continue;
+    const qParam = params.find((param) => param.trim().startsWith('q='));
+    const allowed = !qParam || Number(qParam.slice(2)) > 0;
+    if (coding === 'gzip') return allowed;
+    wildcard = allowed;
+  }
+  return wildcard;
+}
+
+function matchesEtag(header, etag) {
+  if (!header || !etag) return false;
+  const normalized = etag.replace(/^W\//, '');
+  return String(header).split(',').some((candidate) => {
+    const token = candidate.trim();
+    return token === '*' || token.replace(/^W\//, '') === normalized;
+  });
 }
 
 function discoverDropInMaps() {
@@ -430,12 +604,14 @@ function decodeWsFrames(buffer, maxPayload = 8192) {
 
 let nextConnId = 1;
 const wsClients = new Map(); // connId -> clientState
+const dirtyPeerIds = new Set();
+const WS_HIGH_WATER = 256 * 1024;
 const chatHistory = [];      // 最近 50 条公屏聊天记录
 const MAX_CHAT_HISTORY = 50;
 
 function sendWsPacket(client, obj) {
   if (!client || client.dead || !client.socket || client.socket.destroyed) return;
-  if (client.socket.writableLength > 256 * 1024) return;
+  if (client.socket.writableLength > WS_HIGH_WATER) return;
   try {
     client.socket.write(encodeWsFrame(JSON.stringify(obj), 0x1));
   } catch {
@@ -455,11 +631,11 @@ function broadcastOnlineCount() {
 function syncUserProfileToWs(user) {
   if (!user) return;
   for (const c of wsClients.values()) {
-    if (!c.dead && c.userId === user.id) {
+    if (!c.dead && c.userId === user.id && (c.name !== user.name || c.skin !== (user.skin || ''))) {
       c.name = user.name;
       c.skin = user.skin || '';
       c.nv += 1;
-      c.dirty = true;
+      queuePeerSnapshot(c);
     }
   }
 }
@@ -468,6 +644,7 @@ function cleanupWsClient(client) {
   if (!client || client.dead) return;
   client.dead = true;
   wsClients.delete(client.id);
+  dirtyPeerIds.delete(client.id);
   try { client.socket?.destroy(); } catch {}
   // 通知所有曾看到该玩家的客户端立刻移除其 3D 小人
   const goneBuf = encodeWsFrame(JSON.stringify({ t: 's', g: [client.id] }), 0x1);
@@ -475,59 +652,73 @@ function cleanupWsClient(client) {
     if (other.dead) continue;
     if (other.seenPeers.has(client.id)) {
       other.seenPeers.delete(client.id);
-      other.seenPos.delete(client.id);
       try { other.socket.write(goneBuf); } catch {}
     }
   }
   broadcastOnlineCount();
 }
 
-function flushPeerSnapshots(forceAll = false) {
-  const readyList = [];
-  for (const c of wsClients.values()) {
-    if (!c.dead && c.ready) readyList.push(c);
-  }
-  for (const viewer of readyList) {
-    const u = [];
-    const n = {};
-    const g = [];
-    const visibleNow = new Set();
-
-    for (const peer of readyList) {
-      if (peer.id === viewer.id) continue;
-      if (peer.campus !== viewer.campus) continue;
-      visibleNow.add(peer.id);
-
-      const posSig = `${peer.x},${peer.y},${peer.f},${peer.a},${peer.h}`;
-      const isNew = !viewer.seenPeers.has(peer.id);
-      if (forceAll || isNew || viewer.seenPos.get(peer.id) !== posSig) {
-        u.push([peer.id, peer.x, peer.y, peer.f, peer.a || '', peer.h || 0]);
-        viewer.seenPos.set(peer.id, posSig);
-      }
-      if (isNew || viewer.seenPeers.get(peer.id) !== peer.nv) {
-        n[String(peer.id)] = [peer.name, peer.skin || '', peer.sign || '', null, peer.userId || 0];
-        viewer.seenPeers.set(peer.id, peer.nv);
-      }
-    }
-
-    for (const prevId of [...viewer.seenPeers.keys()]) {
-      if (!visibleNow.has(prevId)) {
-        viewer.seenPeers.delete(prevId);
-        viewer.seenPos.delete(prevId);
-        g.push(prevId);
-      }
-    }
-
-    if (u.length || Object.keys(n).length || g.length) {
-      const pkt = { t: 's' };
-      if (u.length) pkt.u = u;
-      if (Object.keys(n).length) pkt.n = n;
-      if (g.length) pkt.g = g;
-      sendWsPacket(viewer, pkt);
-    }
-  }
-  for (const c of readyList) c.dirty = false;
+function queuePeerSnapshot(client) {
+  if (client.ready && !client.dead) dirtyPeerIds.add(client.id);
 }
+
+// 每个源玩家在一批内只生成一次位置和名片，同一窗口内只保留最终状态。
+function flushPeerSnapshots() {
+  if (!dirtyPeerIds.size) return;
+  const dirtyPeers = [];
+  for (const id of dirtyPeerIds) {
+    const peer = wsClients.get(id);
+    if (!peer?.ready || peer.dead) continue;
+    const prev = peer.snapshot;
+    const pos = prev?.pos;
+    const unchanged = pos && pos[1] === peer.x && pos[2] === peer.y && pos[3] === peer.f
+      && pos[4] === peer.a && pos[5] === peer.h;
+    peer.snapshot = {
+      pos: unchanged ? pos : [id, peer.x, peer.y, peer.f, peer.a, peer.h],
+      info: prev?.nv === peer.nv ? prev.info : [peer.name, peer.skin, peer.sign, null, peer.userId],
+      nv: peer.nv,
+    };
+    dirtyPeers.push(peer);
+  }
+  dirtyPeerIds.clear();
+
+  for (const viewer of wsClients.values()) {
+    if (!viewer.ready || viewer.dead) continue;
+    // 慢连接不累积逐帧消息，也不提前更新已发送记录；恢复后只补一份最新快照。
+    if (viewer.socket.writableLength > WS_HIGH_WATER) {
+      viewer.needsFullSync = true;
+      if (!viewer.waitingDrain) {
+        viewer.waitingDrain = true;
+        viewer.socket.once('drain', () => {
+          viewer.waitingDrain = false;
+          if (viewer.needsFullSync) queuePeerSnapshot(viewer);
+        });
+      }
+      continue;
+    }
+
+    const fullSync = viewer.needsFullSync;
+    const peers = fullSync ? wsClients.values() : dirtyPeers;
+    const pkt = { t: 's' };
+    for (const peer of peers) {
+      if (peer === viewer || !peer.ready || peer.dead) continue;
+      if (peer.campus !== viewer.campus) {
+        if (viewer.seenPeers.delete(peer.id)) (pkt.g ??= []).push(peer.id);
+        continue;
+      }
+      const seen = viewer.seenPeers.get(peer.id);
+      const next = peer.snapshot;
+      if (fullSync || seen?.pos !== next.pos) (pkt.u ??= []).push(next.pos);
+      if (fullSync || seen?.info !== next.info) (pkt.n ??= {})[peer.id] = next.info;
+      viewer.seenPeers.set(peer.id, next);
+    }
+    viewer.needsFullSync = false;
+    if (pkt.u || pkt.n || pkt.g) sendWsPacket(viewer, pkt);
+  }
+}
+
+const syncTimer = setInterval(flushPeerSnapshots, 150);
+syncTimer.unref();
 
 function handleWsMessage(c, m) {
   if (!m || typeof m !== 'object') return;
@@ -544,6 +735,8 @@ function handleWsMessage(c, m) {
     const act = typeof m.a === 'string' ? m.a.trim().slice(0, 36) : c.a;
     const camp = typeof m.c === 'string' && m.c.trim() ? m.c.trim().slice(0, 32) : c.campus;
     const campusChanged = c.campus !== camp;
+    const wasReady = c.ready;
+    const changed = gx !== c.x || gy !== c.y || f !== c.f || act !== c.a || h !== c.h || campusChanged;
     c.campus = camp;
     c.x = gx;
     c.y = gy;
@@ -551,37 +744,37 @@ function handleWsMessage(c, m) {
     c.a = act;
     c.h = h;
     if (typeof m.z === 'string') c.zone = m.z.trim().slice(0, 24);
-    const wasReady = c.ready;
     c.ready = true;
-    c.dirty = true;
-    if (!wasReady || m.t === 'hi' || campusChanged) {
-      flushPeerSnapshots(false);
-    }
+    if (!wasReady || campusChanged || m.t === 'hi') c.needsFullSync = true;
+    if (changed || c.needsFullSync) queuePeerSnapshot(c);
     return;
   }
 
   if (m.t === 'act') {
-    c.a = typeof m.a === 'string' ? m.a.trim().slice(0, 36) : '';
-    c.dirty = true;
-    flushPeerSnapshots(false);
+    const nextAction = typeof m.a === 'string' ? m.a.trim().slice(0, 36) : '';
+    if (c.a !== nextAction) {
+      c.a = nextAction;
+      queuePeerSnapshot(c);
+    }
     return;
   }
 
   if (m.t === 'sign') {
-    c.sign = String(m.s || '').trim().slice(0, 20);
-    c.nv += 1;
-    c.dirty = true;
-    flushPeerSnapshots(false);
+    const nextSign = String(m.s || '').trim().slice(0, 20);
+    if (c.sign !== nextSign) {
+      c.sign = nextSign;
+      c.nv += 1;
+      queuePeerSnapshot(c);
+    }
     return;
   }
 
   if (m.t === 'skin') {
     const u = usersById.get(c.userId);
-    if (u) {
+    if (u && c.skin !== (u.skin || '')) {
       c.skin = u.skin || '';
       c.nv += 1;
-      c.dirty = true;
-      flushPeerSnapshots(false);
+      queuePeerSnapshot(c);
     }
     return;
   }
@@ -594,6 +787,7 @@ function handleWsMessage(c, m) {
     if (ch !== 'nearby') {
       chatHistory.push({ id: c.id, n: c.name, ch, s: text, ts: now });
       if (chatHistory.length > MAX_CHAT_HISTORY) chatHistory.shift();
+      schedulePersistState();
     }
     const rawBuf = encodeWsFrame(JSON.stringify(msgObj), 0x1);
     for (const o of wsClients.values()) {
@@ -653,17 +847,16 @@ function handleWsMessage(c, m) {
   }
 }
 
-// 100ms 联机状态广播心跳 + 超时断线回收
-const syncTimer = setInterval(() => {
+// 超时回收与位置推送分开，空闲时不扫描玩家配对。
+const cleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const c of [...wsClients.values()]) {
     if (!c.dead && now - c.lastSeen > 180_000) {
       cleanupWsClient(c);
     }
   }
-  flushPeerSnapshots(false);
-}, 100);
-syncTimer.unref?.();
+}, 5000);
+cleanupTimer.unref();
 
 // 25 秒原生 WebSocket Ping 保活（防止云平台反向代理 / 微信 60s 空闲断连）
 const pingTimer = setInterval(() => {
@@ -675,8 +868,6 @@ const pingTimer = setInterval(() => {
   }
 }, 25_000);
 pingTimer.unref?.();
-
-loadPersistedState();
 
 // =========================================================================
 // HTTP 路由与静态文件服务
@@ -759,7 +950,7 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/logout' && method === 'POST') {
     const cookies = parseCookies(req);
-    if (cookies.s4_sid) sessions.delete(cookies.s4_sid);
+    if (cookies.s4_sid && sessions.delete(cookies.s4_sid)) schedulePersistState();
     res.setHeader('Set-Cookie', 's4_sid=; Path=/; HttpOnly; Max-Age=0');
     return sendJson(res, { ok: true });
   }
@@ -782,7 +973,6 @@ const server = http.createServer(async (req, res) => {
     if (typeof body.bio === 'string') u.bio = body.bio.trim().slice(0, 200);
     schedulePersistState();
     syncUserProfileToWs(u);
-    flushPeerSnapshots(false);
     return sendJson(res, { ok: true, user: publicUser(u) });
   }
 
@@ -793,8 +983,8 @@ const server = http.createServer(async (req, res) => {
     const hash = storeSkinData(body.skin);
     if (hash) {
       u.skin = hash;
+      schedulePersistState();
       syncUserProfileToWs(u);
-      flushPeerSnapshots(false);
     }
     return sendJson(res, { ok: true, hash, user: publicUser(u) });
   }
@@ -808,6 +998,7 @@ const server = http.createServer(async (req, res) => {
     const body = await readJsonBody(req);
     if (typeof body.avatar === 'string' && body.avatar.length <= 256 * 1024) {
       u.avatar = body.avatar;
+      schedulePersistState();
     }
     return sendJson(res, { ok: true, user: publicUser(u) });
   }
@@ -830,6 +1021,7 @@ const server = http.createServer(async (req, res) => {
     const u = getSessionUser(req);
     if (u && method === 'POST') {
       u.state = await readJsonBody(req);
+      schedulePersistState();
     }
     return sendJson(res, { ok: true, state: u?.state || null });
   }
@@ -859,7 +1051,11 @@ const server = http.createServer(async (req, res) => {
     filePath = safeResolve(PUBLIC_DIR, p);
   }
 
-  if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  let stat = null;
+  try {
+    if (filePath) stat = await fsp.stat(filePath);
+  } catch {}
+  if (!filePath || !stat?.isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
     return;
@@ -867,19 +1063,37 @@ const server = http.createServer(async (req, res) => {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME[ext] || 'application/octet-stream';
   const cacheControl = p.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache';
-  const acceptEnc = String(req.headers['accept-encoding'] || '');
-  if (GZIP_EXTS.has(ext) && acceptEnc.includes('gzip')) {
-    res.writeHead(200, {
-      'Content-Type': contentType,
-      'Content-Encoding': 'gzip',
-      'Vary': 'Accept-Encoding',
-      'Cache-Control': cacheControl,
-    });
-    fs.createReadStream(filePath).pipe(zlib.createGzip({ level: 6 })).pipe(res);
+  const compressible = GZIP_EXTS.has(ext);
+  const wantsGzip = compressible && acceptsGzip(req.headers['accept-encoding']);
+  let cacheEntry = null;
+  if (compressible) {
+    try { cacheEntry = await getStaticCacheEntry(filePath, stat); } catch {}
+  }
+  const etag = cacheEntry?.etag || `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  const headers = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    'ETag': etag,
+    'Last-Modified': stat.mtime.toUTCString(),
+    ...(compressible ? { 'Vary': 'Accept-Encoding' } : {}),
+  };
+  if ((method === 'GET' || method === 'HEAD') && matchesEtag(req.headers['if-none-match'], etag)) {
+    res.writeHead(304, headers);
+    res.end();
     return;
   }
-  res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': cacheControl });
-  fs.createReadStream(filePath).pipe(res);
+  if (wantsGzip && cacheEntry) {
+    res.writeHead(200, {
+      ...headers,
+      'Content-Encoding': 'gzip',
+      'Content-Length': cacheEntry.gzip.length,
+    });
+    res.end(method === 'HEAD' ? undefined : cacheEntry.gzip);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+  if (method === 'HEAD') return res.end();
+  fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 });
 
 // RFC 6455 WebSocket 实时联机升级通道（/__online）
@@ -910,7 +1124,7 @@ server.on('upgrade', (req, socket) => {
     socket,
     dead: false,
     ready: false,
-    dirty: false,
+    needsFullSync: true,
     userId: sessionUser.id,
     name: sessionUser.name,
     skin: sessionUser.skin || '',
@@ -925,7 +1139,8 @@ server.on('upgrade', (req, socket) => {
     nv: 1,
     lastSeen: Date.now(),
     seenPeers: new Map(),
-    seenPos: new Map(),
+    snapshot: null,
+    waitingDrain: false,
     rxBuf: Buffer.alloc(0),
   };
   wsClients.set(id, client);
@@ -990,12 +1205,22 @@ function getLanIPv4List() {
   return out;
 }
 
-server.listen(PORT, HOST, () => {
-  console.log(`Campus Open Suite Multiplayer Server listening:`);
-  console.log(`  Local:   http://127.0.0.1:${PORT}/`);
-  if (HOST === '0.0.0.0') {
-    for (const ip of getLanIPv4List()) {
-      console.log(`  Network: http://${ip}:${PORT}/`);
+async function startServer() {
+  await loadPersistedState();
+  server.listen(PORT, HOST, () => {
+    // 先开放健康检查；预热与首批玩家请求共用压缩任务。
+    prewarmStaticGzipCache().catch((err) => console.error('静态资源预热失败：', err.message));
+    console.log(`Campus Open Suite Multiplayer Server listening:`);
+    console.log(`  Local:   http://127.0.0.1:${PORT}/`);
+    if (HOST === '0.0.0.0') {
+      for (const ip of getLanIPv4List()) {
+        console.log(`  Network: http://${ip}:${PORT}/`);
+      }
     }
-  }
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Campus server startup failed:', err?.stack || err);
+  process.exitCode = 1;
 });

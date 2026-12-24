@@ -774,6 +774,7 @@ export function initCampusMapSystem({
         x: matchedTP.x,
         z: matchedTP.z,
         yaw: matchedTP.yaw || 0,
+        camOff: matchedTP.camOff,
         zoneName: labelOverride || matchedTP.name,
         savedView,
       });
@@ -2679,7 +2680,7 @@ export function initCampusMapSystem({
       ctx.fillText(dispLabel, textX, cy + 0.5);
       ctx.restore();
 
-      renderedPoiPins.push({ ...item, x: cx, y: cy, r: Math.max(14, totalW * 0.45) });
+      renderedPoiPins.push({ ...item, tpKey: item.tpKey ?? item.teleport, x: cx, y: cy, r: Math.max(14, totalW * 0.45) });
       return true;
     };
 

@@ -10,3 +10,9 @@
 - Workflow v4.0: SitePlanCompiler (site-plan/v1) 2D planar-partition -> watertight auto-curbs + 0.16s compile-site --overlay basemap alignment gate + full starter-template migration (SVG site + campus-blueprint/v2 buildings, 0 coplanar slabs)
 - **Verified**: test_workflow_v33 23/23 PASS; check --campus=starter-template --all-gates PASS (VERIFY 148 files FAIL=0, LOGIC_GATE hardErrors=0, FLICKER_GATE coplanarH=0/0, HYGIENE 247 files violations=0, DROPIN errors=0); independent visual audit 7/7 APPROVED
 - **Unverified**: none
+
+
+## #3 [Codex] [Optimization] 2026-12-24 14:10
+- 三亚四中：一楼食堂、两座楼梯、五层宿舍外廊和 90 个三位门牌（201–218 至 601–618），修正地图传送视角。联机改为 150ms 批量同步，增加静态资源压缩缓存与 ETag、异步分离皮肤存档、画质和省电联动、远端人物按距离简化与重复构件合批。
+- **Verified**: 三亚四中完整门禁 PASS，控制台错误 0。90 个编号及图集坐标匹配，双梯一至六楼往返通过。本机 52 个客户端模拟移动后位置一致，40 个远端静立角色绘制由 400 次降至 40 次。本机 Chrome 同机位 DPR 1 对照：全景绘制 1346→535，食堂入口 481→191。
+- **Unverified**: Render 免费实例的实际并发上限、iOS 和鸿蒙真机帧率与发热、独立实景比对评审。

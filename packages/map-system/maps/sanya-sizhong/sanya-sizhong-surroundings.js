@@ -25,6 +25,7 @@ import { createCampusCar, CAMPUS_CAR_PALETTE } from '../../../world-kits/src/cam
 import { addCampusBikesBatch, CAMPUS_BIKE_PALETTE, CAMPUS_SCOOTER_PALETTE } from '../../../world-kits/src/campus-bikes.js';
 import { PLAN } from './sanya-sizhong-plan.js';
 import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
+import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormitory.js';
 
 function makeDataTex(w, h, drawFn) {
   let data = new Uint8Array(w * h * 4);
@@ -64,6 +65,7 @@ function makeMat(opts) {
  */
 function buildGreenBasketballHoop(mats) {
   const h = new THREE.Group();
+  h.userData.dynamic = true;
   h.userData.noBuildingFade = true;
   h.userData._sportsKit = true;
 
@@ -112,6 +114,7 @@ function buildGreenBasketballHoop(mats) {
 function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   const complex = new THREE.Group();
   complex.name = 'Sanya4_TwinFourColorBasketballComplex';
+  complex.userData.dynamic = true;
   complex.userData.noBuildingFade = true;
   complex.userData._sportsKit = true;
   sportsGroup.add(complex);
@@ -328,9 +331,12 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   addBleacherRun(-38.2, -28.6, 13.45, +1);
   addBleacherRun(-27.2, -17.6, 13.45, +1);
   addBleacherRun(-16.2,  -6.2, 13.45, +1);
-  // 南侧贴宿舍楼北墙脚（核心塔两侧两长段同学们常坐的绿看台，图 1 右下实拍！）
-  addBleacherRun(-41.0, -27.2, 32.15, -1);
-  addBleacherRun(-19.8,   4.2, 32.15, -1);
+  // 看台和碰撞一起避开两座楼梯，保留食堂正门的通道。
+  const [westStair, eastStair] = SANYA_DORMITORY.stairXs;
+  const gap = SANYA_DORMITORY.entranceHalfWidth;
+  addBleacherRun(westStair + gap, -27.2, 32.15, -1);
+  addBleacherRun(-19.8, eastStair - gap, 32.15, -1);
+  addBleacherRun(eastStair + gap, 4.2, 32.15, -1);
 
   // 4) 篮球场东北角贴综合楼南墙的蓝白活动板房（图 14 右上角实拍！）
   const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });
@@ -549,7 +555,10 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     [SITE_CLASS.PLAZA_BRICK]: siteElev.brick,
   }, siteElev.lawn);
 
-  const getGroundY = (wx, wz) => {
+  const getGroundY = (wx, wz, refY = walkY) => {
+    // 宿舍楼内优先按角色当前楼层采样；踏上两处楼梯时沿踏步连续抬升。
+    const dormY = getSanyaDormitoryGroundY(wx, wz, refY);
+    if (Number.isFinite(dormY)) return dormY;
     // 综合楼穿楼大门厅地面平顺标高
     if (wx >= -47.6 && wx <= -40.4 && wz >= -7.8 && wz <= 14.2) return walkY + 0.08;
     // 操场主椭圆、羽毛球场、双联四色篮球场

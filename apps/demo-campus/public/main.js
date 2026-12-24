@@ -24,6 +24,7 @@ import { CampusGhibliSky } from '/packages/art-engine/src/campus-ghibli-sky.js';
 import { batchAndFreezeStaticCampus, dedupeCampusMaterials } from '/packages/art-engine/src/campus-perf.js';
 import { initCampusBuildingOcclusion } from '/packages/art-engine/src/campus-occlusion.js';
 import { syncCampus3to2Uniforms } from '/packages/art-engine/src/campus-uniforms.js';
+import { createPowerGovernor } from '/packages/art-engine/src/campus-power-governor.js';
 import { PlayerController } from '/packages/avatar-studio/src/character.js';
 import { discoverCommunityOutfits, listAllOutfits } from '/packages/avatar-studio/src/outfit-registry.js';
 import { discoverCampusMaps } from '/packages/map-system/src/map-registry.js';
@@ -77,14 +78,17 @@ async function boot() {
   const initialMap = (params.get('campus') || params.get('map') || 'sanya-sizhong').toLowerCase();
 
   const viewport = document.getElementById('viewport') || document.body;
+  const touchCameraControls = isMobileTouchUI();
+  const powerGovernor = createPowerGovernor({ isTouchDevice: touchCameraControls });
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  let shadowDirty = true;
+  let lastVehicle = null;
+  renderer.domElement.addEventListener('webglcontextrestored', () => { shadowDirty = true; });
   viewport.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -109,7 +113,6 @@ async function boot() {
   let activeCampusId = initialMap;
 
   const controls = new OrbitControls(perspCamera, renderer.domElement);
-  const touchCameraControls = isMobileTouchUI();
   controls.enableDamping = true;
   controls.dampingFactor = touchCameraControls ? 0.16 : 0.08;
   controls.rotateSpeed = touchCameraControls ? -0.55 : 1.0;
@@ -118,6 +121,48 @@ async function boot() {
   controls.maxDistance = 420;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   renderer.domElement.style.touchAction = 'none';
+
+  // 进楼时保留水平朝向，缩短跟随距离；出楼后恢复玩家原来的缩放。
+  const outdoorMaxDistance = controls.maxDistance;
+  const outdoorMaxPolar = controls.maxPolarAngle;
+  const outdoorNear = perspCamera.near;
+  let outdoorDistance = null;
+  function leaveIndoorView(restoreZoom = true) {
+    if (outdoorDistance === null) return;
+    controls.maxDistance = outdoorMaxDistance;
+    controls.maxPolarAngle = outdoorMaxPolar;
+    if (restoreZoom) {
+      perspCamera.position.sub(controls.target).setLength(outdoorDistance).add(controls.target);
+    }
+    outdoorDistance = null;
+    perspCamera.near = outdoorNear;
+    perspCamera.updateProjectionMatrix();
+  }
+  function updateFollowCamera() {
+    const indoors = activeCamera === perspCamera && activeWorld?.isIndoors?.(player.position);
+    if (indoors && outdoorDistance === null) {
+      outdoorDistance = perspCamera.position.distanceTo(controls.target);
+      controls.maxDistance = 5.8;
+      controls.maxPolarAngle = Math.PI * 0.42;
+    } else if (!indoors) {
+      leaveIndoorView();
+    }
+    controls.update();
+    if (indoors) {
+      // 剖去相机和人物之间的前景墙体，避免逐帧射线遍历楼板与台阶实例。
+      const distance = perspCamera.position.distanceTo(controls.target);
+      const slope = (perspCamera.position.y - controls.target.y) / distance;
+      // 近裁面不能越过画面底边的地面，否则会在脚下看到下一层。
+      const bottomSlope = slope + Math.sqrt(Math.max(0, 1 - slope * slope)) * Math.tan(perspCamera.fov * Math.PI / 360);
+      const groundDepth = (perspCamera.position.y - player.position.y) / bottomSlope;
+      const near = Math.max(outdoorNear, Math.min(distance - 1.05, groundDepth - 0.06));
+      if (Math.abs(perspCamera.near - near) > 0.001) {
+        perspCamera.near = near;
+        perspCamera.updateProjectionMatrix();
+      }
+    }
+    activeCamera.updateMatrixWorld();
+  }
 
   // 触屏设备检测与自定义触控布局初始化（隐藏底栏 PC 键位提示，显示手机摇杆）
   const syncTouchUiClass = () => {
@@ -148,9 +193,36 @@ async function boot() {
 
   const ghibliSky = new CampusGhibliSky(scene);
   const pixelPass = new CampusPixelPass(1, scene, activeCamera);
-  pixelPass.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
   const glassEnvBaker = createCampusGlassEnvBaker(renderer, scene, { size: 128, near: 1.5, far: 900 });
   let buildingOcclusion = null;
+
+  let appliedSettings = '';
+  function applyRenderSettings() {
+    const quality = powerSaveMode ? 'normal' : currentQuality;
+    const dpr = powerGovernor.computeOptimalDpr(window.innerWidth, quality, powerSaveMode);
+    const settingsKey = [window.innerWidth, window.innerHeight, dpr, quality, powerSaveMode].join(':');
+    if (appliedSettings === settingsKey) return;
+    appliedSettings = settingsKey;
+    if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (pixelPass.qualityTier !== quality) pixelPass.setQualityTier(quality);
+    pixelPass.setPowerSave(powerSaveMode);
+    pixelPass.setSize(window.innerWidth, window.innerHeight, dpr);
+
+    const shadowSize = powerSaveMode
+      ? (touchCameraControls ? 512 : 768)
+      : (quality === 'ultra' ? 2048 : quality === 'normal' ? (touchCameraControls ? 768 : 1024) : (touchCameraControls ? 1024 : 2048));
+    if (sunLight.shadow.mapSize.x !== shadowSize || sunLight.shadow.mapSize.y !== shadowSize) {
+      sunLight.shadow.map?.dispose?.();
+      sunLight.shadow.map = null;
+      sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+      sunLight.shadow.needsUpdate = true;
+      shadowDirty = true;
+    }
+    powerGovernor.markActivity();
+    powerGovernor.resetFrameClock();
+  }
+  applyRenderSettings();
 
   const getGlassEnvBakeConfig = () => {
     const b = activeWorld?.bounds || { minX: -95, maxX: 95, minZ: -65, maxZ: 82 };
@@ -174,8 +246,10 @@ async function boot() {
   const switcher = createCampusSwitcher({
     scene,
     onAfterSwitch: ({ id, world }) => {
+      leaveIndoorView(false);
       activeCampusId = id;
       activeWorld = world;
+      shadowDirty = true;
       if (world.bounds) {
         pixelPass.campusOutlineRect.set(world.bounds.minX - 25, world.bounds.maxX + 25, world.bounds.minZ - 25, world.bounds.maxZ + 25);
       }
@@ -202,14 +276,15 @@ async function boot() {
   });
   await switcher.switchTo(initialMap);
 
-  const getUnifiedGroundY = (wx, wz) => (
-    typeof activeWorld?.getGroundY === 'function' ? activeWorld.getGroundY(wx, wz) : 0.16
+  const getUnifiedGroundY = (wx, wz, refY) => (
+    typeof activeWorld?.getGroundY === 'function' ? activeWorld.getGroundY(wx, wz, refY) : 0.16
   );
 
   // Full playable 128x128 Q-version avatar controller (WASD, Shift sprint, actions, outfit studio)
   const sp0 = activeWorld?.defaultSpawn || { x: 0, y: 0.16, z: 36, yaw: Math.PI };
   player = new PlayerController(scene, activeWorld?.bounds || { minX: -95, maxX: 95, minZ: -65, maxZ: 82 }, activeWorld?.colliders || [], {
     getGroundY: getUnifiedGroundY,
+    isBlocked: (x, z, radius, y) => activeWorld?.isBlocked?.(x, z, radius, y) ?? false,
   });
   player.teleport(sp0.x, sp0.z, sp0.yaw ?? Math.PI);
   player.position.y = getUnifiedGroundY(sp0.x, sp0.z);
@@ -361,6 +436,7 @@ async function boot() {
     const ndcX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const ndcY = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
     groundRaycaster.setFromCamera({ x: ndcX, y: ndcY }, activeCamera);
+    groundPlane.constant = -getUnifiedGroundY(player.position.x, player.position.z, player.position.y);
     if (groundRaycaster.ray.intersectPlane(groundPlane, tapHitPt)) {
       const b = activeWorld?.bounds || { minX: -95, maxX: 95, minZ: -66, maxZ: 66 };
       const tx = THREE.MathUtils.clamp(tapHitPt.x, b.minX + 1.5, b.maxX - 1.5);
@@ -420,6 +496,7 @@ async function boot() {
     sunLight.color.setHex(p.sunColor);
     sunLight.intensity = p.sunInt;
     sunLight.position.set(...p.sunPos);
+    shadowDirty = true;
     hemiLight.color.setHex(p.hemiSky);
     hemiLight.groundColor.setHex(p.hemiGnd);
     hemiLight.intensity = p.hemiInt;
@@ -436,6 +513,7 @@ async function boot() {
   }
 
   function setProjection(mode, zoom = orthoZoom) {
+    leaveIndoorView();
     currentProjection = mode === 'ortho' ? 'ortho' : 'persp';
     orthoZoom = zoom;
     const prevPos = activeCamera.position.clone();
@@ -475,9 +553,10 @@ async function boot() {
       syncMapSegButtons();
       return res;
     },
-    teleportTo: ({ x = 0, y = 0.2, z = 0, camOff = [-34, 26, 44] } = {}) => {
-      const gy = getUnifiedGroundY(x, z);
-      player.teleport(x, z, player.facingYaw);
+    teleportTo: ({ x = 0, y = 0.2, z = 0, yaw = player.facingYaw, camOff = [-34, 26, 44] } = {}) => {
+      leaveIndoorView(false);
+      const gy = getUnifiedGroundY(x, z, y);
+      player.teleport(x, z, yaw);
       player.position.y = gy;
       controls.target.set(x, gy + 1.2, z);
       activeCamera.position.set(x + camOff[0], gy + camOff[1], z + camOff[2]);
@@ -526,9 +605,15 @@ async function boot() {
     getTimePreset: () => activeTime,
     setTimePreset: setTime,
     getQuality: () => currentQuality,
-    setQuality: (q) => { currentQuality = q || 'high'; },
+    setQuality: (q) => {
+      currentQuality = (q === 'normal' || q === 'ultra') ? q : 'high';
+      applyRenderSettings();
+    },
     getPowerSave: () => powerSaveMode,
-    setPowerSave: (v) => { powerSaveMode = !!v; },
+    setPowerSave: (v) => {
+      powerSaveMode = !!v;
+      applyRenderSettings();
+    },
     getClickMove: () => clickMoveEnabled,
     setClickMove: (v) => { clickMoveEnabled = !!v; },
     getSnowEnabled: () => snowEnabled,
@@ -542,12 +627,18 @@ async function boot() {
       projection: currentProjection, viewMode: currentViewMode,
     }),
     restorePlayerState: (st) => {
-      if (!st) return;
+      if (!st) return false;
       if (st.projection) setProjection(st.projection, st.orthoZoom || orthoZoom);
       if (Number.isFinite(st.x) && Number.isFinite(st.z)) {
+        const oldPosition = player.position.clone();
         player.teleport(st.x, st.z, Number.isFinite(st.yaw) ? st.yaw : player.facingYaw);
-        player.position.y = getUnifiedGroundY(st.x, st.z);
+        player.position.y = getUnifiedGroundY(st.x, st.z, st.y);
+        const offset = player.position.clone().sub(oldPosition);
+        controls.target.add(offset);
+        activeCamera.position.add(offset);
+        return true;
       }
+      return false;
     },
     isTeleporting: () => false,
     getZoneName: getCurrentZoneName,
@@ -562,6 +653,18 @@ async function boot() {
   });
 
   // Mount REAL Minimap & Full-Screen GTA Campus Map + DAY/WEEK/MONTH Events UI
+  // 演示端没有传送动画：地标使用预设视角，点选空地则沿用打开地图前的视角。
+  const mapTeleport = {
+    isActive: () => false,
+    trigger({ x, z, yaw, camOff, savedView }) {
+      if (!camOff && savedView) {
+        const delta = savedView.pos.clone().sub(savedView.target);
+        camOff = [delta.x, delta.y + 1.2, delta.z];
+      }
+      controls.enabled = true;
+      bridge.teleportTo({ x, z, yaw, camOff });
+    },
+  };
   campusMap = initCampusMapSystem({
     campus: activeWorld,
     getCampus: () => activeWorld,
@@ -573,7 +676,7 @@ async function boot() {
     clearMovementKeys,
     captureCameraViewSnapshot: () => ({ pos: activeCamera.position.clone(), target: controls.target.clone() }),
     getControls: () => controls,
-    getTpBeamEffect: () => null,
+    getTpBeamEffect: () => mapTeleport,
     getActiveCampus: () => activeCampusId,
     onSwitchCampus: (cid) => bridge.switchCampus(cid),
   });
@@ -604,13 +707,14 @@ async function boot() {
   window.__gameUI = gameUI;
   window.__campusPersist = {
     restore(st = {}) {
+      leaveIndoorView(false);
       if (st.projection) setProjection(st.projection, st.orthoZoom || 0.85);
       const x = Number.isFinite(st.x) ? st.x : 0;
       const y = Number.isFinite(st.y) ? st.y : 0.2;
       const z = Number.isFinite(st.z) ? st.z : 0;
       const off = Array.isArray(st.camOff) && st.camOff.length === 3 ? st.camOff : [-45, 36, 55];
       player.teleport(x, z, Number.isFinite(st.yaw) ? st.yaw : player.facingYaw);
-      player.position.y = getUnifiedGroundY(x, z);
+      player.position.y = getUnifiedGroundY(x, z, y);
       controls.target.set(x, y + 1.0, z);
       activeCamera.position.set(x + off[0], y + off[1], z + off[2]);
       activeCamera.lookAt(controls.target);
@@ -625,6 +729,7 @@ async function boot() {
     player,
     world: activeWorld,
     pixelPass,
+    powerGovernor,
     ghibliSky,
     bridge,
     campusMap,
@@ -642,8 +747,7 @@ async function boot() {
     orthoCamera.left = -orthoHalfH * a;
     orthoCamera.right = orthoHalfH * a;
     orthoCamera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    pixelPass.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+    applyRenderSettings();
   });
 
   if (typeof window.__campusNotifyBootReady === 'function') window.__campusNotifyBootReady();
@@ -655,8 +759,17 @@ async function boot() {
 
   function animate(now) {
     requestAnimationFrame(animate);
+    const budget = powerGovernor.evaluateFrameBudget({
+      nowMs: now,
+      frameNo,
+      powerSaveMode,
+      userMovingOrBusy: keys.size > 0 || player.touchJoy?.active || player.isMoving
+        || !!player.moveGoal || player.jumpY > 0 || Math.abs(player.velY) > 0.01,
+    });
+    if (budget.skip) return;
+    // 每四帧刷新一次的小地图等任务只计入实际绘制的帧。
     frameNo++;
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastT) * 0.001));
+    const dt = Math.min(budget.maxDtClamp, Math.max(0.001, (now - lastT) * 0.001));
     lastT = now;
 
     // 接入完整 PlayerController（含平滑步态动画、碰撞滑墙、跳跃、动作姿态与移动端摇杆）并同步跟随相机
@@ -672,19 +785,25 @@ async function boot() {
       activeCamera.position.x += dx; activeCamera.position.y += dy; activeCamera.position.z += dz;
     }
 
-    controls.update();
-    activeCamera.updateMatrixWorld();
+    updateFollowCamera();
     gameUI?.update?.(dt);
     sunDir.copy(sunLight.position).normalize();
     ghibliSky.update(activeCamera, now * 0.001, { sunDir, fogColor: scene.fog.color });
     pinLayer.update(now * 0.001);
-    activeWorld?.update?.(dt, now * 0.001);
+    if (activeWorld?.update?.(dt, now * 0.001, player.position) === true) shadowDirty = true;
     if (frameNo % 4 === 1) campusMap?.drawMinimapRadar?.();
     if (campusMap?.isMapOpen?.()) campusMap?.drawExpandedBigMap?.();
     if (frameNo >= 2) glassEnvBaker.consumePending(getGlassEnvBakeConfig);
     if (buildingOcclusion && !window.__disableBuildingOcclusion) {
-      buildingOcclusion.update(player.position, activeCamera, false);
+      if (buildingOcclusion.update(player.position, activeCamera, false)) shadowDirty = true;
     }
+    // 仅对明确支持静态阴影的地图复用贴图。人物有独立平面影子，车辆行驶时恢复实时投影。
+    const vehicle = player.vehicle || null;
+    renderer.shadowMap.autoUpdate = !budget.isIdle && !budget.isUnfocused
+      && (!activeWorld?.cacheStaticShadows || !!vehicle);
+    if (shadowDirty || lastVehicle !== vehicle) renderer.shadowMap.needsUpdate = true;
+    shadowDirty = false;
+    lastVehicle = vehicle;
     pixelPass.render(renderer, activeCamera);
   }
   requestAnimationFrame(animate);

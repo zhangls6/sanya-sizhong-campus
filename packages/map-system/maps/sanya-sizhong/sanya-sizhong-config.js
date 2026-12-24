@@ -38,7 +38,7 @@ export const MAP_TELEPORTS = {
   complexHall:  { name: '综合楼穿楼通道',   x: -44.0, z: -10.5, camOff: [-10, 12, -16], yaw: Math.PI },
   westTeaching: { name: '西侧教学楼',       x: -45.2, z: -18.5, camOff: [20, 16, -16],  yaw: Math.PI - 0.70 },
   basketball:   { name: '双联篮球场',       x: -17.3, z: 22.8,  camOff: [-24, 18, 16],  yaw: 0.25 },
-  dormitory:    { name: '南侧宿舍楼',       x: -23.5, z: 26.5,  camOff: [-18, 14, -20], yaw: Math.PI },
+  dormitory:    { name: '南侧宿舍楼',       x: -23.5, z: 26.5,  camOff: [0, 3.5, -10],   yaw: Math.PI },
   smallGate:    { name: '小门林荫道',       x: -60.0, z: 25.5,  camOff: [-18, 10, 4],   yaw: -Math.PI * 0.5 },
 };
 

@@ -1,6 +1,8 @@
 import * as THREE from '../../../vendor/three/build/three.module.js';
 import {
   createPixelHuman3D,
+  setRemoteRestPose,
+  disposeRemotePoseGeometry,
   applyPixelHumanOutfit,
   applyStridePose,
   applyActionPose,
@@ -7469,6 +7471,24 @@ export function initCampusGameUI(opts) {
   const remoteGroup = new THREE.Group();
   remoteGroup.name = 'Online_Remote_Players';
   scene.add(remoteGroup);
+  const REMOTE_DETAIL_DISTANCE_SQ = 85 * 85;
+  const hideRemoteOverhead = (remote) => {
+    const wrap = remote.domEl?.wrap;
+    if (wrap && wrap.style.display !== 'none') wrap.style.display = 'none';
+  };
+  const isRemoteBeyondDetailRange = (wx, wz) => {
+    if (!player?.position) return false;
+    const dx = wx - player.position.x;
+    const dz = wz - player.position.z;
+    return dx * dx + dz * dz > REMOTE_DETAIL_DISTANCE_SQ;
+  };
+  const disableRemoteRealtimeShadows = (root) => {
+    root?.traverse?.((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = false;
+      node.receiveShadow = false;
+    });
+  };
 
   const others = new Map();
   // 其他校园卫士原地停放中的专属执勤车（同校区可见，停留 60s，非本人严禁骑走）
@@ -7488,6 +7508,7 @@ export function initCampusGameUI(opts) {
     const ctrl = createRideableVehicleMesh({ isScooter: true, policeLivery: true, scale: 1.0 });
     ctrl.group.position.set(Number(info.x) || 0, Number(info.y) || 0.08, Number(info.z) || 0);
     ctrl.group.rotation.set(0, Number(info.yaw) || 0, 0);
+    disableRemoteRealtimeShadows(ctrl.group);
     remoteGroup.add(ctrl.group);
     otherParkedPatrolBikes.set(info.id, {
       id: info.id,
@@ -7522,6 +7543,7 @@ export function initCampusGameUI(opts) {
     return best;
   } // id -> { id, name, wx, wz, targetX, targetZ, yaw, targetYaw, walkPhase, mesh, skinH, sign, say, sayAt, domEl }
   const skinOutfitCache = new Map(); // hash -> outfit
+  const pendingOutfits = new Map();
   const selfState = { say: null, sayAt: 0, sign: '', domEl: null };
   const SAY_MS = 6000;
 
@@ -7627,20 +7649,28 @@ export function initCampusGameUI(opts) {
       applyOutfitToHuman(entry.mesh, skinOutfitCache.get(hash));
       return;
     }
-    fetch(`/api/skin/${hash}`)
-      .then(r => r.json())
-      .then(j => (j.skin ? loadImg(j.skin) : null))
-      .then((im) => {
-        if (!im) return;
-        const outfit = decodeSkinToOutfit(im);
-        skinOutfitCache.set(hash, outfit);
-        if (others.has(entry.id)) applyOutfitToHuman(entry.mesh, outfit);
-      })
-      .catch(() => {});
+    // 同一套校服的请求和解码共用一次，避免同学集中进房时重复加载。
+    if (!pendingOutfits.has(hash)) {
+      pendingOutfits.set(hash, fetch(`/api/skin/${hash}`)
+        .then(r => r.json())
+        .then(j => (j.skin ? loadImg(j.skin) : null))
+        .then((im) => {
+          if (!im) return null;
+          const outfit = decodeSkinToOutfit(im);
+          skinOutfitCache.set(hash, outfit);
+          return outfit;
+        })
+        .finally(() => pendingOutfits.delete(hash)));
+    }
+    pendingOutfits.get(hash).then((outfit) => {
+      if (outfit && others.get(entry.id) === entry && entry.skinH === hash) applyOutfitToHuman(entry.mesh, outfit);
+    }).catch(() => {});
   }
 
   function applyOutfitToHuman(human, outfit) {
+    disposeRemotePoseGeometry(human);
     applyPixelHumanOutfit(human, outfit);
+    disableRemoteRealtimeShadows(human);
   }
 
   function createOverheadDom(isMe = false) {
@@ -7671,7 +7701,8 @@ export function initCampusGameUI(opts) {
   selfState.domEl = createOverheadDom(true);
 
   function spawnRemote(id, name = '访客') {
-    const mesh = createPixelHuman3D({ ...DEFAULT_OUTFIT, stripeColor: '#f2f4f8', shoeColor: '#243045' });
+    const mesh = createPixelHuman3D({ ...DEFAULT_OUTFIT, stripeColor: '#f2f4f8', shoeColor: '#243045', planarShadow: false });
+    disableRemoteRealtimeShadows(mesh);
     remoteGroup.add(mesh);
     const domEl = createOverheadDom(false);
     const entry = {
@@ -7827,6 +7858,7 @@ export function initCampusGameUI(opts) {
     const entry = others.get(id);
     if (!entry) return;
     remoteGroup.remove(entry.mesh);
+    disposeRemotePoseGeometry(entry.mesh, true);
     if (entry.vehicleCtrl && entry.vehicleCtrl.group) {
       remoteGroup.remove(entry.vehicleCtrl.group);
     }
@@ -7845,7 +7877,7 @@ export function initCampusGameUI(opts) {
     const f = yawToFace(player.facingYaw);
     const zName = getZoneName ? String(getZoneName(player.position.x, player.position.z) || '').trim().slice(0, 24) : '';
     const act = player.getNetworkAction ? player.getNetworkAction() : (player.getAction ? player.getAction() : '');
-    const cid = (activeCampusId === 'shahe' || activeCampusId === 'hangzhou' || activeCampusId === 'baimahu') ? activeCampusId : 'xueyuanlu';
+    const cid = activeCampusId || 'xueyuanlu';
     const rawElevDm = Math.max(0, Math.min(800, Math.round(player.position.y * 10)));
     const elevDm = rawElevDm >= 4 ? rawElevDm : 0;
     const key = `${cid},${gx},${gy},${f},${zName},${act},${elevDm}`;
@@ -7863,7 +7895,7 @@ export function initCampusGameUI(opts) {
   }
 
   function setActiveCampus(cid) {
-    const next = (cid === 'shahe' || cid === 'hangzhou' || cid === 'baimahu') ? cid : 'xueyuanlu';
+    const next = cid || 'xueyuanlu';
     if (next === activeCampusId) return;
     activeCampusId = next;
     clearAllRemotes();
@@ -10415,8 +10447,16 @@ export function initCampusGameUI(opts) {
     }
     const sx = (_proj.x * 0.5 + 0.5) * viewW;
     const sy = (-_proj.y * 0.5 + 0.5) * viewH;
-    dom.wrap.style.display = 'flex';
-    dom.wrap.style.transform = `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0) translate(-50%, -100%)`;
+    if (dom.wrap.style.display !== 'flex') dom.wrap.style.display = 'flex';
+    const transform = `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0) translate(-50%, -100%)`;
+    if (dom.lastTransform !== transform) {
+      dom.wrap.style.transform = transform;
+      dom.lastTransform = transform;
+    }
+    // 绝大多数帧名牌文本和状态不变，跳过重复的 DOM 写入和样式计算。
+    if (!pt && !sayText && !showSnowHp && dom.plainName === nameText && dom.plainSign === signText) return;
+    dom.plainName = (!pt && !sayText && !showSnowHp) ? nameText : null;
+    dom.plainSign = signText;
 
     // 极简克制 5 格打雪仗血条（满血隐藏，仅受损时显示在名牌正上方）
     if (dom.hpBar && dom.hpSegs) {
@@ -10601,9 +10641,15 @@ export function initCampusGameUI(opts) {
     const remoteCarried = [];
     for (const o of others.values()) {
       if (!o.inited) continue;
-      setPixelHumanRedCard(o.mesh, !!o.patrol?.rc);
-      setPixelHumanNoSmokeSign(o.mesh, !!o.patrol?.ns && !o.vehicleCtrl);
-      updateSmokeSmellWisps(o.mesh, !!o.patrol?.sl && !o.vehicleCtrl, dt);
+      const farAtStart = isRemoteBeyondDetailRange(o.wx, o.wz);
+      const resting = !o.patrol && !o.action && !o.snowHitTimer && !_smokeSmellSources.length
+        && (farAtStart || (o.targetX - o.wx) ** 2 + (o.targetZ - o.wz) ** 2 <= 0.08 ** 2);
+      setRemoteRestPose(o.mesh, resting);
+      if (!farAtStart) {
+        setPixelHumanRedCard(o.mesh, !!o.patrol?.rc);
+        setPixelHumanNoSmokeSign(o.mesh, !!o.patrol?.ns && !o.vehicleCtrl);
+        updateSmokeSmellWisps(o.mesh, !!o.patrol?.sl && !o.vehicleCtrl, dt);
+      }
       if (o.patrol && o.patrol.cb > 0) {
         if (o.vehicleCtrl && o.vehicleCtrl.group) {
           remoteGroup.remove(o.vehicleCtrl.group);
@@ -10650,6 +10696,7 @@ export function initCampusGameUI(opts) {
                 scale: 1.0,
                 policeLivery: wantPolice,
               });
+          disableRemoteRealtimeShadows(vc.group);
           applyCampusPixelShading(vc.group);
           remoteGroup.add(vc.group);
           o.vehicleCtrl = vc;
@@ -10660,6 +10707,7 @@ export function initCampusGameUI(opts) {
           o.mesh.rotation.order = rideSpec.isCar ? 'XYZ' : 'YXZ';
         } else if (o.vehicleCtrl.setPoliceLivery && o.vehicleCtrl.policeLivery !== wantPolice) {
           o.vehicleCtrl.setPoliceLivery(wantPolice);
+          disableRemoteRealtimeShadows(o.vehicleCtrl.group);
           if (wantPolice) applyCampusPixelShading(o.vehicleCtrl.group);
         }
       } else if (o.vehicleCtrl) {
@@ -10683,13 +10731,25 @@ export function initCampusGameUI(opts) {
       o.wx += dx * step;
       o.wz += dz * step;
       const movedDist = Math.hypot(o.wx - prevX, o.wz - prevZ);
-      const baseGy = getGroundY ? getGroundY(o.wx, o.wz) : 0.08;
       o.elev = (o.elev || 0) + ((o.targetElev || 0) - (o.elev || 0)) * Math.min(1, dt * 10);
+      const baseGy = getGroundY ? getGroundY(o.wx, o.wz, o.elev) : 0.08;
       const gy = (o.elev > baseGy + 0.15) ? o.elev : baseGy;
       o.gy = gy;
       o.mesh.position.set(o.wx, gy, o.wz);
       const moveYaw = dist > 0.12 ? Math.atan2(dx, dz) : o.targetYaw;
       const nextYaw = smoothYaw(o.yaw, moveYaw, dt * (o.vehicleCtrl?.isCar ? 7.5 : 12));
+
+      if (farAtStart) {
+        o.yaw = nextYaw;
+        o.mesh.visible = !o.vehicleCtrl?.isCar;
+        o.mesh.rotation.set(0, o.yaw, o.vehicleCtrl && !o.vehicleCtrl.isCar ? (o.steerLean || 0) : 0);
+        if (o.vehicleCtrl?.group) {
+          o.vehicleCtrl.group.position.set(o.wx, gy, o.wz);
+          o.vehicleCtrl.group.rotation.set(0, o.yaw, o.steerLean || 0);
+        }
+        hideRemoteOverhead(o);
+        continue;
+      }
 
       const limbs = o.mesh.userData.limbs;
       let remHeadOff = 0;
@@ -10754,7 +10814,7 @@ export function initCampusGameUI(opts) {
           o.actionTime = (o.actionTime || 0) + dt;
           applyActionPose(limbs, o.action, o.actionTime, { isSilhouette: false });
           remHeadOff = getActionHeadOffset(o.action);
-        } else {
+        } else if (!resting) {
           resetNeutralPose(limbs);
         }
         if (o.patrol?.cl > 0) {
@@ -10819,6 +10879,10 @@ export function initCampusGameUI(opts) {
         o.mesh.position.set(px, ldr.gy, pz);
         o.mesh.rotation.order = 'XYZ';
         o.mesh.rotation.set(0, ldr.yaw, 0);
+        if (isRemoteBeyondDetailRange(px, pz)) {
+          hideRemoteOverhead(o);
+          continue;
+        }
         const limbs = o.mesh.userData.limbs;
         o.actionTime = (o.actionTime || 0) + dt;
         if (ldr.isFly) {
@@ -10892,6 +10956,18 @@ export function initCampusGameUI(opts) {
         o.wz = drv.wz;
         o.gy = drv.gy;
         o.yaw = drv.yaw;
+        if (isRemoteBeyondDetailRange(drv.wx, drv.wz)) {
+          if (drv.isCar) {
+            o.mesh.visible = false;
+          } else {
+            o.mesh.visible = true;
+            o.mesh.position.set(drv.wx, drv.gy, drv.wz);
+            o.mesh.rotation.order = 'YXZ';
+            o.mesh.rotation.set(0, drv.yaw, drv.steerLean || 0);
+          }
+          hideRemoteOverhead(o);
+          continue;
+        }
         if (drv.isCar) {
           o.mesh.visible = false;
           if (sayA > 0.02) {
