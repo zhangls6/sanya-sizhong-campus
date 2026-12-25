@@ -14,6 +14,7 @@ import { buildBuildingFromBlueprint } from '../../../world-kits/src/campus-bluep
 import { createArchPalette, createArchKitBuilder } from '../../../world-kits/src/campus-arch-kit.js';
 import { SANYA_SIZHONG_BLUEPRINTS } from './sanya-sizhong-blueprints.js';
 import { SANYA_DORMITORY, dormitoryFloorAt } from './sanya-sizhong-dormitory.js';
+import { SANYA_TEACHING, teachingFloorAt } from './sanya-sizhong-teaching.js';
 import { COMPLEX_GATEWAY_SPEC, TEACHING_PAVILION_DECK } from './sanya-sizhong-surroundings.js';
 
 const SMALL_GATE_X = -78.0;
@@ -134,6 +135,37 @@ function openDormitoryBlueprintShell(blueprintGroup) {
       }
     }
     if (isPlinthFill || isUpperCore) node.visible = false;
+  });
+}
+
+/**
+ * 掏空 west_east_wing 的首层实心蓝图，保留二至六层外立面和屋顶。
+ * 该蓝图由 InstancedMesh 合批，按局部矩阵中心点筛掉首层体量，不影响北翼。
+ */
+function openTeachingBlueprintShell(blueprintGroup) {
+  blueprintGroup.userData.dynamic = true;
+  blueprintGroup.userData.noBuildingFade = true;
+  const matrix = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  blueprintGroup.traverse((node) => {
+    if (!node.isInstancedMesh || node.parent?.name !== 'Arch_west_teaching' || node.geometry?.type !== 'BoxGeometry') return;
+    let changed = false;
+    for (let i = 0; i < node.count; i++) {
+      node.getMatrixAt(i, matrix);
+      matrix.decompose(p, q, s);
+      const inEastWing = p.x >= -3.55 && p.x <= 17.55 && p.z >= -14.05 && p.z <= 31.25;
+      const isFirstFloor = p.y < 6.34;
+      if (!inEastWing || !isFirstFloor) continue;
+      matrix.compose(p, q, s.set(0, 0, 0));
+      node.setMatrixAt(i, matrix);
+      changed = true;
+    }
+    if (changed) {
+      node.instanceMatrix.needsUpdate = true;
+      node.computeBoundingSphere();
+    }
   });
 }
 
@@ -1494,6 +1526,644 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
 }
 
 // 门洞踏步共用一条封闭剖面，避免逐级叠盒产生内部重面。局部 +X 为上行方向。
+/**
+ * 教学楼 west_east_wing 的 1F 单一真源几何。
+ * 所有门洞、隔断和道具碰撞都在这里登记，蓝图只负责 2F 以上外立面。
+ */
+function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = {}) {
+  const t = SANYA_TEACHING;
+  const floorY = t.floorY;
+  const ceilingY = t.ceilingY;
+  const grp = new THREE.Group();
+  grp.name = 'Sanya4_Teaching_FirstFloor';
+  grp.userData.dynamic = true;
+  grp.userData.noBuildingFade = true;
+  parent.add(grp);
+
+  const interior = new THREE.Group();
+  interior.name = 'Teaching_1F_Interior';
+  interior.userData.dynamic = true;
+  interior.userData.noBuildingFade = true;
+  grp.add(interior);
+
+  const wall = makeMat({ color: 0xf6f7f4, roughness: 0.88 });
+  const ceiling = makeMat({ color: 0xffffff, roughness: 0.82 });
+  const halfTile = makeMat({ color: 0xe9f0ec, roughness: 0.70 });
+  const beam = makeMat({ color: 0xffffff, roughness: 0.70 });
+  const granite = makeMat({ color: 0xc9ced2, roughness: 0.86 });
+  const mint = makeMat({ color: 0x8dbdb0, roughness: 0.58, metalness: 0.22 });
+  const mintDark = makeMat({ color: 0x4d8c7c, roughness: 0.66, metalness: 0.12 });
+  const darkGreen = makeMat({ color: 0x163f37, roughness: 0.66, metalness: 0.08 });
+  const red = makeMat({ color: 0xb9282c, roughness: 0.62 });
+  const steel = makeMat({ color: 0xb8c1c5, roughness: 0.42, metalness: 0.56 });
+  const black = makeMat({ color: 0x20262b, roughness: 0.70 });
+  const blue = makeMat({ color: 0x2d78b7, roughness: 0.56, metalness: 0.12 });
+  const doorWood = makeMat({ color: 0x24564a, roughness: 0.78 });
+  const glass = makeMat({ color: 0x9bd2d1, roughness: 0.78, metalness: 0.0, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
+  glass.userData._isWindowGlass = true;
+
+  const floorTex = makeSignDataTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#d9c9ad';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#b7a58d';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.fillRect(8, 8, w - 16, h - 16);
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(28, 54);
+  const floorMat = makeMat({ map: floorTex, roughness: 0.32 });
+  floorMat.userData._noUvCheck = true;
+
+  const blocks = [];
+  const box = (mat, x, y, z, w, h, d, cast = false, target = interior) => {
+    const mesh = landmarkBox(target, mat, x, y, z, w, h, d, cast);
+    mesh.userData.noBuildingFade = true;
+    return mesh;
+  };
+  const collider = (x0, x1, z0, z1) => {
+    const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+    const minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
+    if (maxX - minX < 0.03 || maxZ - minZ < 0.03) return;
+    blocks.push([minX, maxX, minZ, maxZ]);
+    addCollider?.(minX, maxX, minZ, maxZ);
+  };
+  const wallX = (x, z0, z1, y0 = floorY, y1 = ceilingY, mat = wall, register = true) => {
+    box(mat, x, (y0 + y1) * 0.5, (z0 + z1) * 0.5, 0.14, y1 - y0, z1 - z0);
+    if (register) collider(x - 0.08, x + 0.08, z0, z1);
+  };
+  const wallZ = (z, x0, x1, y0 = floorY, y1 = ceilingY, mat = wall, register = true) => {
+    box(mat, (x0 + x1) * 0.5, (y0 + y1) * 0.5, z, x1 - x0, y1 - y0, 0.14);
+    if (register) collider(x0, x1, z - 0.08, z + 0.08);
+  };
+
+  // 1F 地坪、顶板和连续白色顶梁。
+  box(floorMat, (t.minX + t.maxX) * 0.5, floorY - 0.035, (t.minZ + t.maxZ) * 0.5,
+    t.maxX - t.minX, 0.07, t.maxZ - t.minZ, false);
+  box(ceiling, (t.minX + t.maxX) * 0.5, ceilingY + 0.035, (t.minZ + t.maxZ) * 0.5,
+    t.maxX - t.minX, 0.07, t.maxZ - t.minZ, false);
+  for (const x of [-68.9, -64.8, -60.4, -56.0, -51.4, -49.0]) {
+    box(beam, x, ceilingY - 0.10, (t.minZ + t.maxZ) * 0.5, 0.18, 0.20, t.maxZ - t.minZ - 0.32, false);
+  }
+
+  // 立面基层：西墙、南北端墙和半墙白瓷砖。
+  wallX(-69.30, -27.55, 16.55);
+  wallZ(-27.55, -69.30, -48.68);
+  wallZ(16.55, -69.30, -48.68);
+  wallX(-69.23, -27.25, 16.25, floorY + 0.04, floorY + 1.18, halfTile, false);
+
+  const makeSign = (label, w = 0.86, h = 0.22) => {
+    const tex = makeSignDataTexture(256, 64, (ctx, cw, ch) => {
+      ctx.fillStyle = '#b32127'; ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#fff2c2';
+      ctx.font = '700 32px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, cw * 0.5, ch * 0.52, cw - 12);
+    });
+    const mat = makeMat({ map: tex, roughness: 0.62 });
+    mat.userData._noUvCheck = true;
+    return { mat, w, h };
+  };
+  const makePlaque = (label, color = '#e2bd59') => {
+    const tex = makeSignDataTexture(384, 96, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = color;
+      ctx.font = '700 46px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, w * 0.5, h * 0.53, w - 18);
+    });
+    const mat = makeMat({ map: tex, transparent: true, alphaTest: 0.02, roughness: 0.46, metalness: 0.18 });
+    mat.userData._noUvCheck = true;
+    return mat;
+  };
+  const makeClassTexture = (label, mirrored = false) => makeSignDataTexture(384, 96, (ctx, w, h) => {
+    if (mirrored) { ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); }
+    const n = label.replace(/[^0-9]/g, '');
+    ctx.fillStyle = '#263b4a'; ctx.fillRect(0, 0, w, h);
+    const gradient = ctx.createLinearGradient(6, 6, w - 6, h - 6);
+    gradient.addColorStop(0, '#d6f2ff'); gradient.addColorStop(0.52, '#f4fbff'); gradient.addColorStop(1, '#9ed5f3');
+    ctx.fillStyle = gradient; ctx.fillRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#246eaa'; ctx.font = '700 29px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`高一年级(${n})班`, w * 0.5, 31, w - 14);
+    ctx.font = '500 19px Arial'; ctx.fillText(`Class ${n}, Senior 1`, w * 0.5, 68, w - 16);
+    if (mirrored) ctx.restore();
+  });
+
+  // 红纸与金字共用一张贴花，贴在全开的门扇朝门洞的一面。
+  const blessing = makeMat({
+    map: makeSignDataTexture(192, 192, (ctx, w, h) => {
+      ctx.fillStyle = '#b9282c';
+      ctx.beginPath();
+      ctx.moveTo(96, 0); ctx.lineTo(w, 96); ctx.lineTo(96, h); ctx.lineTo(0, 96);
+      ctx.fill();
+      ctx.fillStyle = '#f3d66d';
+      ctx.font = 'bold 88px KaiTi, STKaiti, serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('福', 96, 98);
+    }),
+    alphaTest: 0.4, roughness: 0.82,
+  });
+  const classroomFacade = ({ x, z0, z1, label, index, roomSide }) => {
+    const corridorDir = roomSide === 'west' ? 1 : -1;
+    const roomDir = -corridorDir;
+    const doorWidth = 0.94;
+    const doorHalf = doorWidth * 0.5;
+    const doorInset = 0.78;
+    const doorCenters = [z0 + doorInset, z1 - doorInset];
+    const gapCenter = (doorCenters[0] + doorCenters[1]) * 0.5;
+    const windowWidth = Math.min(1.52, doorCenters[1] - doorCenters[0] - doorWidth - 0.12);
+    const windowHalf = Math.max(0.38, windowWidth * 0.5);
+    const windowZ0 = gapCenter - windowHalf;
+    const windowZ1 = gapCenter + windowHalf;
+    const openingRuns = [
+      ...doorCenters.map((center) => ({ z0: center - doorHalf, z1: center + doorHalf, kind: 'door', center })),
+      { z0: windowZ0, z1: windowZ1, kind: 'window', center: gapCenter },
+    ].sort((a, b) => a.z0 - b.z0);
+    let cursor = z0;
+    for (const opening of openingRuns) {
+      if (opening.z0 > cursor + 0.04) wallX(x, cursor, opening.z0, floorY, ceilingY, wall, true);
+      if (opening.kind === 'door') {
+        const doorTop = floorY + 2.25;
+        const grilleTop = floorY + 2.92;
+        wallX(x, opening.z0, opening.z1, floorY + 2.92, ceilingY, wall, false);
+        for (const edge of [-1, 1]) {
+          box(darkGreen, x + corridorDir * 0.025, floorY + 1.15, opening.center + edge * doorHalf,
+            0.10, 2.30, 0.07);
+          box(darkGreen, x + corridorDir * 0.025, floorY + 2.92, opening.center + edge * doorHalf,
+            0.10, 0.08, 0.07);
+        }
+        box(darkGreen, x + corridorDir * 0.025, floorY + 2.96, opening.center, 0.10, 0.08, doorWidth + 0.08);
+        // 亮窗只由细框分格，不在可通行的 0.94m 门洞内放实心门板。
+        const grilleMidY = (doorTop + grilleTop) * 0.5;
+        for (const edge of [-1, 1]) box(steel, x + corridorDir * 0.035, grilleMidY,
+          opening.center + edge * (doorHalf - 0.025), 0.045, grilleTop - doorTop, 0.035, false);
+        for (const y of [doorTop + 0.03, grilleMidY, grilleTop - 0.03]) {
+          box(steel, x + corridorDir * 0.035, y, opening.center, 0.045, 0.035, doorWidth - 0.06, false);
+        }
+        for (let z = opening.center - 0.27; z <= opening.center + 0.271; z += 0.18) {
+          box(steel, x + corridorDir * 0.035, grilleMidY, z, 0.045, grilleTop - doorTop - 0.06, 0.035, false);
+        }
+        // 每间教室的前后两扇门均向室内开足 90°，门宽直接沿 X 布置。
+        const doorLeafWidth = doorWidth - 0.10;
+        const leaf = box(doorWood, x + roomDir * (doorLeafWidth * 0.5), floorY + 1.13,
+          opening.z0 + 0.035, doorLeafWidth, 2.16, 0.06);
+        addNoticeFace(leaf, blessing, 0, 0.49, 0.033, 0.38, 0.38);
+      } else {
+        const sillY = floorY + 1.50;
+        const headY = floorY + 2.78;
+        wallX(x, opening.z0, opening.z1, floorY, sillY, wall, true);
+        wallX(x, opening.z0, opening.z1, headY, ceilingY, wall, true);
+        const pane = box(glass, x + corridorDir * 0.012, (sillY + headY) * 0.5, opening.center,
+          0.035, headY - sillY - 0.10, opening.z1 - opening.z0 - 0.10, false);
+        pane.material = glass;
+        for (const edge of [-1, 1]) box(steel, x + corridorDir * 0.04, (sillY + headY) * 0.5,
+          opening.center + edge * (windowHalf - 0.03), 0.055, headY - sillY, 0.055, false);
+        for (const y of [sillY + 0.03, headY - 0.03]) {
+          box(steel, x + corridorDir * 0.04, y, opening.center, 0.055, 0.055, opening.z1 - opening.z0, false);
+        }
+        box(steel, x + corridorDir * 0.04, (sillY + headY) * 0.5, opening.center,
+          0.055, headY - sillY - 0.04, 0.045, false);
+      }
+      cursor = opening.z1;
+    }
+    if (z1 > cursor + 0.04) wallX(x, cursor, z1, floorY, ceilingY, wall, true);
+
+    // 双面厚框班牌从门间墙体挑入走廊 0.42m，两侧贴图分别镜像预处理，读字不反向。
+    const boardX = x + corridorDir * 0.21;
+    const boardY = floorY + 2.34;
+    box(black, boardX, boardY, gapCenter, 0.42, 0.42, 0.12, false);
+    const faceTex = makeClassTexture(label, false);
+    const backTex = makeClassTexture(label, true);
+    const faceMat = makeMat({ map: faceTex, roughness: 0.62 });
+    const backMat = makeMat({ map: backTex, roughness: 0.62 });
+    faceMat.userData._noUvCheck = backMat.userData._noUvCheck = true;
+    addNoticeFace(interior, faceMat, boardX, boardY, gapCenter + 0.066, 0.34, 0.34, 0);
+    addNoticeFace(interior, backMat, boardX, boardY, gapCenter - 0.066, 0.34, 0.34, Math.PI);
+
+    // 矮柜贴在教室侧窗下，柜体不伸进 3.2m 南北走廊通道。
+    const cabinetX = x + roomDir * 0.17;
+    box(mint, cabinetX, floorY + 0.38, gapCenter, 0.32, 0.72, Math.min(0.82, windowWidth + 0.08), false);
+    box(mintDark, cabinetX + roomDir * 0.17, floorY + 0.38, gapCenter,
+      0.035, 0.66, Math.min(0.68, windowWidth - 0.06), false);
+  };
+
+  const westRooms = [
+    ['高一(7)班', -24.2, -16.0], ['高一(1)班', -16.0, -7.7],
+    ['高一(2)班', -7.7, 0.6], ['高一(3)班', 0.6, 8.5], ['高一(4)班', 8.5, 16.4],
+  ];
+  westRooms.forEach(([label, z0, z1], i) => classroomFacade({ x: -62.0, z0, z1, label, index: i, roomSide: 'west' }));
+  const eastRooms = [
+    ['高一(5)班', -13.4, -9.9], ['高一(6)班', -9.9, -6.4], ['高一(8)班', 9.4, 16.4],
+  ];
+  eastRooms.forEach(([label, z0, z1], i) => classroomFacade({ x: -58.8, z0, z1, label, index: i + 4, roomSide: 'east' }));
+
+  // 女厕独立开门与隐私隔断，不复用教室门窗、班牌和储物柜。
+  const restroomX = -62.0, restroomZ0 = -27.3, restroomZ1 = -24.2, restroomDoor = -25.75, restroomHalf = 0.48;
+  wallX(restroomX, restroomZ0, restroomDoor - restroomHalf, floorY, ceilingY, wall, true);
+  wallX(restroomX, restroomDoor + restroomHalf, restroomZ1, floorY, ceilingY, wall, true);
+  wallX(restroomX, restroomDoor - restroomHalf, restroomDoor + restroomHalf, floorY + 2.30, ceilingY, wall, false);
+  for (const edge of [-1, 1]) box(darkGreen, restroomX + 0.05, floorY + 1.15,
+    restroomDoor + edge * restroomHalf, 0.10, 2.30, 0.07);
+  const toiletLeaf = box(darkGreen, restroomX + 0.30, floorY + 1.12, restroomDoor - 0.18,
+    0.055, 2.14, 0.84, false);
+  toiletLeaf.rotation.y = -Math.PI * 75 / 180;
+  const womenSign = makeSign('女', 0.42, 0.42);
+  addNoticeFace(interior, womenSign.mat, restroomX + 0.10, floorY + 2.62, restroomDoor,
+    womenSign.w, womenSign.h, Math.PI / 2);
+  wallZ(-26.75, -68.9, -66.7, floorY, floorY + 2.20, wall, true);
+
+  for (const z of [-24.2, -16.0, -7.7, 0.6, 8.5]) wallZ(z, -69.18, -62.08);
+
+  // 东排按单一不重叠分区布置；中楼梯北侧开口接区域①，南侧直接敞向区域②。
+  const eastX0 = -58.72, eastX1 = -48.70;
+  // 西段整面留给荣誉榜，东侧两窗对准矮桶和绿植，避开立管和书柜。
+  const officeDoorX = -54.0, officeDoorHalf = 0.95;
+  const officeWindows = [[-52.30, -51.53], [-51.45, -50.70]];
+  wallZ(-24.2, eastX0, officeDoorX - officeDoorHalf);
+  let officeCursor = officeDoorX + officeDoorHalf;
+  for (const [x0, x1] of officeWindows) {
+    wallZ(-24.2, officeCursor, x0);
+    wallZ(-24.2, x0, x1, floorY, floorY + 1.18);
+    wallZ(-24.2, x0, x1, floorY + 2.48, ceilingY, wall, false);
+    officeCursor = x1;
+  }
+  wallZ(-24.2, officeCursor, eastX1);
+  wallZ(-24.2, officeDoorX - officeDoorHalf, officeDoorX + officeDoorHalf,
+    floorY + 2.42, ceilingY, wall, false);
+  for (const [x0, x1] of officeWindows) {
+    box(glass, (x0 + x1) * 0.5, floorY + 1.82, -24.2, x1 - x0 - 0.10, 1.16, 0.035, false);
+    box(steel, (x0 + x1) * 0.5, floorY + 1.82, -24.16, 0.045, 1.16, 0.045, false);
+    for (const y of [floorY + 1.24, floorY + 2.40]) box(steel, (x0 + x1) * 0.5, y, -24.16,
+      x1 - x0, 0.045, 0.045, false);
+  }
+  for (const edge of [-1, 1]) box(darkGreen, officeDoorX + edge * officeDoorHalf, floorY + 1.14,
+    -24.16, 0.08, 2.28, 0.08);
+  box(darkGreen, officeDoorX, floorY + 2.44, -24.16, 1.98, 0.08, 0.08);
+  for (const side of [-1, 1]) {
+    const doorLeafWidth = officeDoorHalf - 0.04;
+    const hingeX = officeDoorX + side * (officeDoorHalf - 0.04);
+    box(doorWood, hingeX, floorY + 1.12, -24.20 - doorLeafWidth * 0.5, 0.06, 2.16, doorLeafWidth);
+  }
+  // 区域①与②的内隔墙，区域②的大门洞和区域③的穿楼口均不生成封堵玻璃。
+  wallZ(-19.6, eastX0, -56.35);
+  wallZ(-19.6, -52.65, eastX1);
+  for (const z of [-13.4, -9.9, -6.4, 5.2, 9.4]) wallZ(z, eastX0, eastX1);
+  // 楼梯间西侧背墙，位置在 corridor 东边界之外，不侵入南北贯通通道。
+
+  const doorRanges = [[-23.6, -22.2], [-21.2, -19.8]];
+  const openRanges = [...doorRanges.map(([z0, z1]) => ({ z0, z1, kind: 'door' })),
+    { z0: -16.6, z1: -13.6, kind: 'open' }, { z0: -6.4, z1: -2.2, kind: 'open' }];
+  const eastWindows = [
+    { z0: -12.95, z1: -10.35 }, { z0: -9.55, z1: -6.85 },
+  ];
+  const eastOpenings = [...openRanges, ...eastWindows.map((window) => ({ ...window, kind: 'window' }))]
+    .sort((a, b) => a.z0 - b.z0);
+  let eastCursor = -27.5;
+  for (const opening of eastOpenings) {
+    if (opening.z0 > eastCursor + 0.04) wallX(-48.68, eastCursor, opening.z0, floorY, ceilingY, wall, true);
+    if (opening.kind === 'door') {
+      const lintelBottom = floorY + 2.55;
+      wallX(-48.68, opening.z0, opening.z1, lintelBottom, ceilingY, wall, false);
+      for (const edge of [opening.z0, opening.z1]) {
+        box(wall, -48.60, floorY + 1.30, edge, 0.16, 2.60, 0.09);
+      }
+      box(wall, -48.60, floorY + 2.55, (opening.z0 + opening.z1) * 0.5, 0.16, 0.10, opening.z1 - opening.z0, false);
+    } else if (opening.kind === 'window') {
+      const sillY = floorY + 1.05, headY = floorY + 2.62;
+      wallX(-48.68, opening.z0, opening.z1, floorY, sillY, wall, true);
+      wallX(-48.68, opening.z0, opening.z1, headY, ceilingY, wall, true);
+      const paneW = opening.z1 - opening.z0 - 0.12;
+      box(glass, -48.59, (sillY + headY) * 0.5, (opening.z0 + opening.z1) * 0.5,
+        0.035, headY - sillY - 0.10, paneW, false);
+      for (const edge of [-1, 1]) box(wall, -48.59, (sillY + headY) * 0.5,
+        (opening.z0 + opening.z1) * 0.5 + edge * (paneW * 0.5), 0.08, headY - sillY, 0.08, false);
+      for (const y of [sillY + 0.02, headY - 0.02]) box(wall, -48.59, y,
+        (opening.z0 + opening.z1) * 0.5, 0.08, 0.06, paneW + 0.08, false);
+    }
+    eastCursor = opening.z1;
+  }
+  if (eastCursor < 16.4) wallX(-48.68, eastCursor, 16.4, floorY, ceilingY, wall, true);
+
+  const addApproachFlight = (name, outerX, innerX, z0, z1, count, mat = granite) => {
+    const span = outerX - innerX;
+    const run = span / count;
+    const rise = floorY - t.groundY;
+    const micro = Math.min(0.04, run * 0.12);
+    const profile = new THREE.Shape();
+    profile.moveTo(0, 0);
+    profile.lineTo(micro, 0);
+    profile.lineTo(micro * 2, rise / count);
+    profile.lineTo(run - micro * 0.5, rise / count);
+    for (let step = 1; step < count; step++) {
+      profile.lineTo(step * run - micro * 0.5, rise * step / count);
+      profile.lineTo(step * run + micro * 0.5, rise * (step + 1) / count);
+      if (step < count - 1) profile.lineTo((step + 1) * run - micro * 0.5, rise * (step + 1) / count);
+    }
+    profile.lineTo(span, rise);
+    profile.lineTo(span, 0);
+    profile.closePath();
+    const geometry = new THREE.ExtrudeGeometry(profile, { depth: z1 - z0, bevelEnabled: false });
+    geometry.translate(0, 0, -(z1 - z0) * 0.5);
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = name;
+    mesh.rotation.y = Math.PI;
+    mesh.position.set(outerX, t.groundY, (z0 + z1) * 0.5);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    grp.add(mesh);
+  };
+  addApproachFlight('Teaching_EastNineSteps', -45.50, -48.60, -18.20, -6.80, 9);
+  addApproachFlight('Teaching_PavilionTransitionSteps', -47.90, -48.60, -25.50, -18.50, 3);
+
+  // 南北贯通走廊保持整段净空；线槽与风扇灯只占顶部。
+  box(steel, -60.40, ceilingY - 0.28, -5.35, 0.12, 0.12, 41.0, false);
+  const fanMat = makeMat({ color: 0xf7f7f2, emissive: 0xfff0cc, emissiveIntensity: 0.35, roughness: 0.52 });
+  for (const z of [-23.5, -14.2, -4.8, 4.6, 13.2]) {
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.055, 24), fanMat);
+    fan.position.set(-60.35, ceilingY - 0.15, z);
+    fan.userData.noBuildingFade = true;
+    interior.add(fan);
+  }
+  const workBoardTex = makeSignDataTexture(640, 240, (ctx, w, h) => {
+    ctx.fillStyle = '#b9282c'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff9ed'; ctx.fillRect(14, 14, w - 28, h - 28);
+    ctx.fillStyle = '#b9282c'; ctx.font = '700 42px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('学生优秀作品展示', w * 0.5, h * 0.52);
+  });
+  const workBoardMat = makeMat({ map: workBoardTex, roughness: 0.64 });
+  workBoardMat.userData._noUvCheck = true;
+  addNoticeFace(interior, workBoardMat, -58.89, floorY + 1.84, -18.30, 2.55, 0.96, -Math.PI / 2);
+
+  const wallLabel = (label, x, y, z, w, h, yaw = 0) => {
+    addNoticeFace(interior, makePlaque(label), x, y, z, w, h, yaw);
+  };
+  // 画布按实物宽高取样；所有正面使用原始 UV，仅旋转平面调整朝向。
+  const illustratedFace = (x, y, z, w, h, draw, yaw = 0, density = 320) => {
+    const map = makeSignDataTexture(Math.round(w * density), Math.round(h * density), draw);
+    addNoticeFace(interior, makeMat({ map, roughness: 0.82 }), x, floorY + y, z, w, h, yaw);
+  };
+  const print = (ctx, text, x, y, size, color, font = '"Microsoft YaHei", "Noto Sans SC", sans-serif') => {
+    ctx.font = 'bold ' + size + 'px ' + font;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+  };
+  const oval = (ctx, x, y, rx, ry, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  };
+  const cylinder = (mat, x, y, z, radius, height, baseRadius = radius) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, baseRadius, height, 16), mat);
+    mesh.position.set(x, floorY + y, z);
+    interior.add(mesh);
+    return mesh;
+  };
+
+  // 区域①西段实墙：榜框与查询机并排，灭火器在榜下。
+  wallLabel('点燃梦想', -57.32, floorY + 2.66, -24.115, 1.76, 0.44);
+  box(red, -57.32, floorY + 1.68, -24.10, 2.04, 1.32, 0.06);
+  illustratedFace(-57.32, 1.68, -24.065, 2, 1.28, (ctx, w, h) => {
+    ctx.fillStyle = '#a62128'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f4c770'; ctx.lineWidth = 4; ctx.strokeRect(6, 6, w - 12, h - 12);
+    print(ctx, '荣誉榜 / 学习之星', w / 2, 48, 42, '#ffdf85');
+    ctx.fillStyle = '#fff5de'; ctx.fillRect(20, 84, w - 40, 264);
+    for (let i = 0; i < 10; i++) {
+      const x = 88 + (i % 5) * 116, y = 150 + Math.floor(i / 5) * 132;
+      ctx.fillStyle = '#b9dbe9'; ctx.fillRect(x - 46, y - 53, 92, 106);
+      oval(ctx, x, y + 34, 39, 19, i % 2 ? '#446497' : '#347e89');
+      oval(ctx, x, y - 13, 29, i % 3 ? 31 : 39, '#342b2a');
+      oval(ctx, x, y - 5, 23, 25, '#f6c7a3');
+      oval(ctx, x - 4, y - 26, 21, 8, '#342b2a');
+      for (const dx of [-9, 9]) oval(ctx, x + dx, y - 7, 2.4, 3, '#352c28');
+      print(ctx, '★', x, y + 36, 19, '#ffdd83');
+    }
+    print(ctx, '勤学善思  ·  追逐梦想', w / 2, 376, 26, '#fff0c3');
+  });
+  for (const x of [-58.06, -57.79]) {
+    cylinder(red, x, 0.32, -23.96, 0.098, 0.64);
+    cylinder(steel, x, 0.68, -23.96, 0.045, 0.08);
+    box(black, x + 0.03, floorY + 0.735, -23.96, 0.17, 0.03, 0.055);
+    box(wall, x, floorY + 0.36, -23.86, 0.11, 0.18, 0.012);
+  }
+
+  // 区域②北墙展板和透明蓝白展示窗，统一朝南 (+Z)。
+  wallLabel('妙笔生花  翰墨含香', -55.8, floorY + 2.40, -16.81, 3.10, 0.46, 0);
+  box(wall, -52.0, floorY + 2.08, -16.77, 2.30, 1.50, 0.10, false);
+  box(blue, -52.0, floorY + 2.08, -16.70, 2.12, 1.32, 0.06, false);
+  box(glass, -52.0, floorY + 2.08, -16.655, 1.94, 1.14, 0.025, false);
+  box(wall, -52.0, floorY + 2.08, -16.635, 0.06, 1.12, 0.035, false);
+  box(mint, -55.0, floorY + 0.62, -16.55, 2.20, 0.94, 0.42, false);
+
+  // 区域③南墙朝北，四幅竖画与最东侧透明展柜错开。
+  const inkFont = 'KaiTi, STKaiti, "Noto Serif SC", serif';
+  const inkPanel = (x, y, width, height, label, portrait = -1) => {
+    box(darkGreen, x, floorY + y, 5.10, width + 0.04, height + 0.04, 0.06);
+    illustratedFace(x, y, 5.065, width, height, (ctx, w, h) => {
+      const ink = '#292d28';
+      ctx.fillStyle = '#f7efd9'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#534638'; ctx.lineWidth = 3; ctx.strokeRect(6, 6, w - 12, h - 12);
+      if (portrait >= 0) {
+        // 256 × 320：发髻、冠帽、长须和交领剪影，下方另留题名。
+        oval(ctx, 128, 137, 90, 92, '#e7d9bb');
+        oval(ctx, 128, 195, 78, 33, '#52564c');
+        oval(ctx, 128, 107, 44, 54, ink);
+        if (portrait % 2) {
+          ctx.fillStyle = ink; ctx.fillRect(88, 42, 80, 38); ctx.fillRect(76, 71, 104, 10);
+        } else oval(ctx, 128, 49, 21, 18, ink);
+        oval(ctx, 128, 116, 34, 38, '#dec6a2');
+        for (const dx of [-15, 15]) oval(ctx, 128 + dx, 113, 10, 3, ink);
+        oval(ctx, 128, 151 + portrait * 3, 28, 23 + portrait * 5, ink);
+        ctx.strokeStyle = '#eee5ce'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(90, 172); ctx.lineTo(130, 207);
+        ctx.moveTo(164, 172); ctx.lineTo(113, 221); ctx.stroke();
+        print(ctx, label, 128, 269, 48, ink, inkFont);
+      } else {
+        print(ctx, label, w / 2, h / 2, Math.floor(w * 0.72), ink, inkFont);
+      }
+      ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
+      ctx.strokeRect(w - 38, h - 43, 23, 28);
+      print(ctx, '印', w - 26, h - 28, 18, '#b43327', inkFont);
+    }, Math.PI, portrait >= 0 ? 320 : 300);
+  };
+  inkPanel(-56.4, 2.58, 0.88, 0.88, '思');
+  ['老子', '墨子', '孟子', '孔子'].forEach((name, i) => {
+    inkPanel(-54.84 + i * 1.25, 2.25, 0.80, 1.00, name, i);
+  });
+  inkPanel(-56.70, 1.32, 0.42, 0.92, '法');
+  inkPanel(-56.10, 1.32, 0.42, 0.92, '墨');
+  box(mint, -52.6, floorY + 0.55, 4.91, 3.80, 0.84, 0.42, false);
+  box(steel, -49.9, floorY + 1.56, 4.94, 1.20, 1.62, 0.12, false);
+  box(glass, -49.9, floorY + 1.56, 4.865, 1.05, 1.42, 0.025, false);
+  for (let i = 0; i < 3; i++) box(wall, -49.9, floorY + 1.02 + i * 0.42, 4.84, 1.04, 0.035, 0.06, false);
+
+  // 北墙档案柜从门外可见，柜体与把手均留在室内。
+  wallLabel('办公室', officeDoorX, floorY + 2.78, -24.115, 1.30, 0.40);
+  for (let i = -2; i <= 2; i++) {
+    const x = officeDoorX + i * 0.94;
+    box(granite, x, floorY + 1.01, -26.80, 0.92, 2.02, 0.54);
+    for (const side of [-1, 1]) {
+      box(wall, x + side * 0.22, floorY + 1.04, -26.51, 0.42, 1.88, 0.04);
+      box(steel, x + side * 0.06, floorY + 1.04, -26.47, 0.035, 0.19, 0.04);
+      box(granite, x + side * 0.22, floorY + 1.77, -26.48, 0.19, 0.075, 0.02);
+    }
+  }
+
+  // 西柱角的电话和斜插书报架，均朝向区域①。
+  const phoneX = -58.65;
+  box(doorWood, phoneX, floorY + 1.58, -24.00, 0.36, 0.64, 0.26);
+  box(black, phoneX - 0.11, floorY + 1.56, -23.84, 0.055, 0.32, 0.06);
+  for (const y of [1.40, 1.72]) box(black, phoneX - 0.11, floorY + y, -23.82, 0.09, 0.075, 0.09);
+  illustratedFace(phoneX + 0.05, 1.58, -23.865, 0.22, 0.46, (ctx, w, h) => {
+    ctx.fillStyle = '#287c58'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '公用电话', w / 2, 20, 15, '#ffffff');
+    ctx.fillStyle = '#cadacc'; ctx.fillRect(8, 40, w - 16, 24);
+    for (let i = 0; i < 12; i++) ctx.fillRect(11 + i % 3 * 18, 77 + Math.floor(i / 3) * 15, 12, 9);
+  });
+  box(black, phoneX, floorY + 0.54, -24.075, 0.38, 1.08, 0.10);
+  for (const y of [0.20, 0.49, 0.78]) {
+    box(black, phoneX, floorY + y, -23.94, 0.40, 0.16, 0.19).rotation.x = -0.32;
+    box(wall, phoneX, floorY + y + 0.10, -23.96, 0.32, 0.18, 0.045).rotation.x = -0.32;
+  }
+
+  const kioskX = -55.84;
+  box(steel, kioskX, floorY + 0.045, -23.88, 0.62, 0.09, 0.42);
+  box(wall, kioskX, floorY + 0.43, -23.88, 0.34, 0.68, 0.17);
+  box(black, kioskX, floorY + 1.34, -23.88, 0.58, 1.14, 0.14);
+  illustratedFace(kioskX, 1.34, -23.805, 0.52, 1.06, (ctx, w, h) => {
+    ctx.fillStyle = '#e4f6fa'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1267a3'; ctx.fillRect(0, 0, w, 94);
+    print(ctx, '社区e站', w / 2, 42, 34, '#ffffff');
+    print(ctx, '海南省科学技术协会', w / 2, 76, 16, '#ffffff');
+    for (const [i, title] of ['科普阅读', '科技资讯', '互动查询'].entries()) {
+      ctx.fillStyle = ['#38aab0', '#4686cb', '#286398'][i];
+      ctx.fillRect(14, 118 + i * 64, w - 28, 48);
+      print(ctx, title, w / 2, 142 + i * 64, 21, '#ffffff');
+    }
+  });
+
+  // 门东侧从西向东：消防立管、分类桶、白盆绿植、书柜、易拉宝。
+  const propZ = -23.85;
+  cylinder(red, -52.48, t.clearH / 2, -24.00, 0.055, t.clearH);
+  box(red, -52.48, floorY + 1.13, -23.93, 0.19, 0.12, 0.14);
+  for (const [x, mat, label] of [[-52.08, doorWood, '厨余垃圾'], [-51.66, blue, '可回收物']]) {
+    box(mat, x, floorY + 0.34, propZ, 0.34, 0.68, 0.36);
+    box(mat, x, floorY + 0.72, propZ, 0.38, 0.08, 0.40);
+    box(black, x, floorY + 0.57, propZ + 0.185, 0.23, 0.075, 0.012);
+    addNoticeFace(interior, makePlaque(label, '#ffffff'), x, floorY + 0.37, propZ + 0.19, 0.32, 0.08);
+  }
+  const plantMat = makeMat({ color: 0x478357, roughness: 0.86 });
+  const foliage = new THREE.SphereGeometry(0.11, 8, 6);
+  for (const x of [-51.24, -50.83]) {
+    cylinder(wall, x, 0.16, propZ, 0.18, 0.32, 0.135);
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(foliage, plantMat);
+      const a = i * Math.PI * 2 / 5;
+      leaf.scale.set(0.62, 1.65, 0.62);
+      leaf.position.set(x + Math.cos(a) * 0.09, floorY + 0.48, propZ + Math.sin(a) * 0.09);
+      interior.add(leaf);
+    }
+  }
+
+  // 圆角蓝壳落在白色基座上，正面分四层绘制书脊。
+  const bookShape = new THREE.Shape();
+  bookShape.moveTo(-0.30, -0.62); bookShape.lineTo(0.30, -0.62); bookShape.quadraticCurveTo(0.39, -0.62, 0.39, -0.53);
+  bookShape.lineTo(0.39, 0.53); bookShape.quadraticCurveTo(0.39, 0.62, 0.30, 0.62);
+  bookShape.lineTo(-0.30, 0.62); bookShape.quadraticCurveTo(-0.39, 0.62, -0.39, 0.53);
+  bookShape.lineTo(-0.39, -0.53); bookShape.quadraticCurveTo(-0.39, -0.62, -0.30, -0.62); bookShape.closePath();
+  const bookcaseGeo = new THREE.ExtrudeGeometry(bookShape, { depth: 0.28, bevelEnabled: false });
+  bookcaseGeo.translate(0, 0, -0.14);
+  const bookcase = new THREE.Mesh(bookcaseGeo, blue);
+  const bookX = -50.21;
+  box(wall, bookX, floorY + 0.23, propZ, 0.70, 0.46, 0.28);
+  bookcase.position.set(bookX, floorY + 1.08, propZ);
+  interior.add(bookcase);
+  illustratedFace(bookX, 1.08, propZ + 0.145, 0.70, 1.14, (ctx, w, h) => {
+    ctx.fillStyle = '#fcfaf3'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '诺图智能书柜 24H', w / 2, 24, 23, '#1f609f');
+    const colors = ['#edb54c', '#cf5040', '#54a37e', '#638acb', '#efe1b8', '#a26980'];
+    for (let row = 0; row < 4; row++) {
+      const top = 48 + row * 78;
+      ctx.fillStyle = '#294663'; ctx.fillRect(10, top, w - 20, 70);
+      for (let i = 0; i < 13; i++) {
+        const height = 44 + (row * 7 + i * 13) % 21;
+        ctx.fillStyle = colors[(i + row * 2) % colors.length];
+        ctx.fillRect(15 + i * 15, top + 70 - height, 13, height);
+        ctx.fillStyle = '#fff6d5'; ctx.fillRect(17 + i * 15, top + 78 - height, 9, 4);
+      }
+    }
+  });
+  const rollX = -49.50;
+  box(steel, rollX, floorY + 0.05, propZ, 0.56, 0.10, 0.28);
+  box(wall, rollX, floorY + 1.00, propZ, 0.52, 1.80, 0.04);
+  illustratedFace(rollX, 1.00, propZ + 0.025, 0.52, 1.80, (ctx, w, h) => {
+    ctx.fillStyle = '#fffdf9'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '关爱健康', w / 2, 64, 32, '#ba2434');
+    ctx.lineWidth = 22; ctx.strokeStyle = '#cf2437';
+    ctx.beginPath(); ctx.moveTo(28, 348);
+    ctx.bezierCurveTo(196, 106, -28, 106, 138, 348); ctx.stroke();
+    print(ctx, '传递爱心', w / 2, 420, 26, '#ba2434');
+    ctx.fillStyle = '#cf2437'; ctx.fillRect(0, h - 24, w, 24);
+  });
+  wallLabel('党建展板', -49.88, floorY + 2.38, -24.115, 1.32, 0.33);
+
+  // 教室黑板占位与顶板灯箱。
+  const blackboard = makeMat({ color: 0x263e39, roughness: 0.75 });
+  for (const [label, z0, z1] of westRooms.concat(eastRooms)) {
+    const x = Number(label.match(/\d+/)?.[0]) >= 5 ? -52.0 : -67.8;
+    box(blackboard, x, floorY + 1.90, (z0 + z1) * 0.5, 0.05, 1.42, Math.min(2.35, z1 - z0 - 1.20), false);
+  }
+  const stair = (x, z0, z1, width, rise = 0.78, steps = 7) => {
+    const run = Math.abs(z1 - z0) / steps;
+    const dir = Math.sign(z1 - z0) || 1;
+    for (let i = 0; i < steps; i++) {
+      const top = floorY + rise * (i + 1) / steps;
+      box(granite, x, top - 0.06, z0 + dir * run * (i + 0.5), width, 0.12, run * 0.96, false);
+    }
+    box(granite, x, floorY + rise, z1 + dir * 0.45, width + 0.16, 0.12, 0.90, false);
+    for (const edge of [-1, 1]) {
+      const railX = x + edge * (width * 0.5 + 0.06);
+      box(steel, railX, floorY + rise * 0.5 + 0.58, (z0 + z1) * 0.5, 0.045, 0.045, Math.hypot(z1 - z0, rise), false);
+      for (let i = 0; i <= steps; i++) box(steel, railX, floorY + rise * i / steps + 0.30,
+        z0 + dir * run * i, 0.045, 0.60, 0.045, false);
+    }
+  };
+  stair(-54.50, -19.60, -17.00, 3.60, 0.82, 7);
+  stair(-50.70, -1.60, 3.60, 3.80, 0.82, 8);
+  const maleSign = makeSign('男', 0.42, 0.42);
+  addNoticeFace(interior, maleSign.mat, -58.62, floorY + 2.50, 7.25, maleSign.w, maleSign.h, -Math.PI / 2);
+  wallX(-54.8, 6.10, 8.55, floorY, floorY + 2.15, wall, true);
+  for (const z of [-25.2, -20.2, -14.8, -8.2, -2.0, 4.8, 12.8]) {
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 18), makeMat({ color: 0xfff7dc, emissive: 0xffe6a8, emissiveIntensity: 0.45 }));
+    lamp.position.set(-55.5, ceilingY - 0.16, z);
+    lamp.userData.noBuildingFade = true;
+    interior.add(lamp);
+  }
+
+  const isBlocked = (x, z, r = 0, y = floorY) => {
+    if (teachingFloorAt(x, z, y) < 0 || y > ceilingY + 0.22) return false;
+    for (const [x0, x1, z0, z1] of blocks) {
+      if (x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1) return true;
+    }
+    return false;
+  };
+  let lastInside = null;
+  const update = (player) => {
+    const inside = !!player && teachingFloorAt(player.x, player.z, player.y) >= 0;
+    const nearestX = player ? Math.max(t.minX, Math.min(t.maxX, player.x)) : 0;
+    const nearestZ = player ? Math.max(t.minZ, Math.min(t.maxZ, player.z)) : 0;
+    const near = !!player && Math.hypot(player.x - nearestX, player.z - nearestZ) <= 55;
+    const desiredVisible = inside || near;
+    if (lastInside === inside && interior.visible === desiredVisible) return false;
+    lastInside = inside;
+    interior.visible = desiredVisible;
+    return true;
+  };
+  update(null);
+  return { group: grp, update, isBlocked };
+}
+
 function gatewayFlight(grp, name, mat, x, z, yaw, width, run, rise, y, steps) {
   const profile = new THREE.Shape();
   profile.moveTo(0, 0);
@@ -1560,6 +2230,18 @@ function buildGatewayFloor(grp, palette, rail, addCollider) {
   slab(g.southWestX, g.southEastX, wallStartZ, southZ, baseY, hallY);
   gatewayFlight(grp, 'Gateway_NorthSteps', stone, (g.northWestX + g.northEastX) / 2, g.northToeZ, -Math.PI / 2,
     g.northEastX - g.northWestX, northZ - g.northToeZ, hallY - baseY, baseY, g.endSteps);
+  const caution = gatewaySign(768, 128, (ctx, w, h, text) => {
+    ctx.fillStyle = '#2c9b57';
+    ctx.fillRect(0, 0, w, h);
+    text('小心台阶', w * 0.5, h * 0.52, 70, '#fffde8');
+  });
+  const northStepRun = (northZ - g.northToeZ) / g.endSteps;
+  const cautionZ = g.northToeZ + northStepRun * 2.5;
+  const cautionY = baseY + (hallY - baseY) * 2.5 / g.endSteps;
+  landmarkBox(grp, makeMat({ color: 0x2c9b57, roughness: 0.72 }),
+    (g.northWestX + g.northEastX) * 0.5, cautionY, cautionZ - 0.035, 2.55, 0.22, 0.06);
+  addNoticeFace(grp, caution, (g.northWestX + g.northEastX) * 0.5, cautionY, cautionZ - 0.071,
+    2.45, 0.16, Math.PI);
 
   const run = g.southToeZ - southZ, rise = hallY - baseY;
   gatewayFlight(grp, 'Gateway_SouthSteps', stone, (g.southWestX + g.rampX) / 2, g.southToeZ, Math.PI / 2,
@@ -1655,48 +2337,12 @@ function buildGatewayPorches(grp, palette, metal, addCollider) {
       rotation: [0, a, -0.48], scale: [0.05, 0.24 + i % 3 * 0.03, 0.07] });
   }
   addInstancedBatch(grp, 'Gateway_PorchLeaves', new THREE.IcosahedronGeometry(1, 1), green, leaves);
-  // 西侧以大块米黄墙砖衔接原教学楼，展板及标语只在朝东面印字。
-  const tiles = gatewaySign(768, 448, (ctx, w, h) => {
-    ctx.fillStyle = '#d2c2a4';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#f3e6cf';
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) ctx.fillRect(i * 128, j * 112, 126, 110);
-  });
-  box(white, -48.54, 1.18, z, 0.12, 2.36, depth);
-  addNoticeFace(grp, tiles, -48.45, y + 1.18, z, depth, 2.36, Math.PI / 2);
-  const stars = gatewaySign(768, 320, (ctx, w, h, text) => {
-    ctx.fillStyle = '#ba1f28';
-    ctx.fillRect(0, 0, w, h);
-    text('★  学习之星  ★', w / 2, 48, 52, '#fff2b4');
-    for (let i = 0; i < 5; i++) {
-      const x = 96 + i * 144;
-      ctx.fillStyle = '#fffbf2';
-      ctx.fillRect(x - 64, 94, 128, 205);
-      text('★', x, 155, 68, '#efa92d');
-      text(['勤学', '善思', '笃行', '求真', '创新'][i], x, 244, 32, '#b31f29');
-    }
-  });
-  const motto = gatewaySign(768, 96, (ctx, w, h, text) => {
-    ctx.fillStyle = '#aa1a21';
-    ctx.fillRect(0, 0, w, h);
-    text('奉献  友爱  互助  进步', w / 2, h / 2, 58, '#fff4dc');
-  });
-  addNoticeFace(grp, stars, -48.41, y + 1.20, -4.66, 2.94, 1.22, Math.PI / 2);
-  addNoticeFace(grp, motto, -48.41, y + 2.04, -4.66, 2.94, 0.30, Math.PI / 2);
-  addCollider?.(g.westX, -48.41, g.sideStartZ, g.sideEndZ);
-  const bottles = [];
-  for (const pz of [-2.88, -2.56]) {
-    bottles.push({ position: [-48.25, y + 0.26, pz] });
-    box(dark, -48.25, 0.55, pz, 0.08, 0.06, 0.18);
-    box(white, -48.127, 0.30, pz, 0.04, 0.18, 0.12);
-  }
-  addInstancedBatch(grp, 'Gateway_Extinguishers', new THREE.CylinderGeometry(0.105, 0.105, 0.52, 16), red, bottles);
 }
 
 function buildGatewayBins(grp, palette, metal, addCollider) {
   // 顶檐 Z=-7.99..-7.31，东端 X=-37.72，给球场及绿篱分别留出 11、22cm。
   const { baseY } = COMPLEX_GATEWAY_SPEC;
-  const x = -38.66, z = -7.65;
+  const x = -38.92, z = -7.55;
   const colors = ['#367fbd', '#459158', '#dc6688', '#858c94'];
   const face = gatewaySign(1024, 384, (ctx, w, h, text) => {
     ctx.fillStyle = '#424851';
@@ -1820,36 +2466,46 @@ function buildGatewayCeiling(grp, palette) {
   const back = palette.stoneDarkTrim;
   const white = palette.stoneWhite;
   const led = makeMat({ color: 0xfff9ed, emissive: 0xffe3bb, emissiveIntensity: 0.72, roughness: 0.36 });
-  const fields = [[-6.56, -2.24], [-1.16, 12.38]];
-  const width = 5.66;
+  const fields = [[-6.56, -2.24, 4.80], [-1.16, 12.38, 5.66]];
   const beams = [], strips = [], downlights = [];
-  for (const [z0, z1] of fields) {
-    landmarkBox(grp, back, g.cx, y - 0.03, (z0 + z1) / 2, width, 0.06, z1 - z0);
-    const count = Math.floor((z1 - z0) / 0.36);
-    const pitch = (z1 - z0) / count;
+  const borderStart = -6.78, borderEnd = 13.17;
+  const frameDepth = 0.14;
+  const outerWidth = g.aisleHalf * 2;
+  for (const [z0, z1, width] of fields) {
+    const innerZ0 = z0 + frameDepth;
+    const innerZ1 = z1 - frameDepth;
+    const innerDepth = innerZ1 - innerZ0;
+    const sideW = (outerWidth - width) * 0.5;
+    landmarkBox(grp, back, g.cx, y - 0.03, (innerZ0 + innerZ1) / 2, width, 0.06, innerDepth);
+    const count = Math.floor(innerDepth / 0.36);
+    const pitch = innerDepth / count;
     for (let i = 0; i < count; i++) {
-      const z = z0 + pitch * (i + 0.5);
+      const z = innerZ0 + pitch * (i + 0.5);
       beams.push({ position: [g.cx, y - 0.113, z], scale: [width, 0.106, 0.116] });
     }
-    const n = Math.floor((z1 - z0) / 2.08);
+    const n = Math.max(1, Math.floor(innerDepth / 2.08));
     for (const x of [g.cx - 1.37, g.cx + 1.37]) {
       for (let i = 0; i < n; i++) {
-        strips.push({ position: [x, y - 0.184, z0 + (i + 0.5) * (z1 - z0) / n], scale: [0.065, 0.036, 1.54] });
+        strips.push({ position: [x, y - 0.184, innerZ0 + (i + 0.5) * innerDepth / n], scale: [0.065, 0.036, 1.54] });
       }
     }
-  }
-  const borderStart = -6.78, borderEnd = 13.17;
-  const sideW = g.aisleHalf - width / 2;
-  for (const side of [-1, 1]) {
-    const x = g.cx + side * (width / 2 + sideW / 2);
-    landmarkBox(grp, white, x, y - 0.061, (borderStart + borderEnd) / 2, sideW, 0.122, borderEnd - borderStart);
-    for (const z of [-5.94, -3.67, -1.7, 1.42, 4.82, 8.04, 11.22, 12.77]) {
-      downlights.push({ position: [x, y - 0.138, z] });
+    for (const side of [-1, 1]) {
+      const x = g.cx + side * (width * 0.5 + sideW * 0.5);
+      landmarkBox(grp, white, x, y - 0.061, (innerZ0 + innerZ1) / 2, sideW, 0.122, innerDepth);
+      for (const z of [-5.94, -3.67, -1.7, 1.42, 4.82, 8.04, 11.22, 12.77]) {
+        if (z > innerZ0 && z < innerZ1) downlights.push({ position: [x, y - 0.138, z] });
+      }
+    }
+    for (const z of [z0 + frameDepth * 0.5, z1 - frameDepth * 0.5]) {
+      landmarkBox(grp, white, g.cx, y - 0.061, z, outerWidth, 0.122, frameDepth);
     }
   }
   for (const [z0, z1] of [[borderStart, fields[0][0]], [fields[0][1], fields[1][0]], [fields[1][1], borderEnd]]) {
-    landmarkBox(grp, white, g.cx, y - 0.061, (z0 + z1) / 2, width, 0.122, z1 - z0);
-    for (const x of [g.cx - 1.40, g.cx + 1.40]) downlights.push({ position: [x, y - 0.138, (z0 + z1) / 2] });
+    const inset = frameDepth * 0.5;
+    const a = z0 + inset, b = z1 - inset;
+    if (b > a) landmarkBox(grp, white, g.cx, y - 0.061, (a + b) * 0.5, outerWidth, 0.122, b - a);
+    downlights.push({ position: [g.cx - 1.40, y - 0.138, (z0 + z1) / 2] });
+    downlights.push({ position: [g.cx + 1.40, y - 0.138, (z0 + z1) / 2] });
   }
   addInstancedBatch(grp, 'Gateway_WoodGrille', new THREE.BoxGeometry(), wood, beams);
   addInstancedBatch(grp, 'Gateway_LED_Strips', new THREE.BoxGeometry(), led, strips);
@@ -1945,7 +2601,8 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider }) {
     }
     const px = gwCx + side * 4.16;
     const topY = g.hallY + g.sideRise;
-    landmarkBox(grp, redPillarMat, px, (topY + level2FloorY) / 2, -6.60, 0.40, level2FloorY - topY, 0.40, true);
+    const pierMat = side === 1 ? redPillarMat : whiteMat;
+    landmarkBox(grp, pierMat, px, (topY + level2FloorY) / 2, -6.60, 0.40, level2FloorY - topY, 0.40, true);
     addCollider?.(px - 0.20, px + 0.20, northZ, g.sideStartZ);
   }
   // 一层过梁与二层走廊楼板共用一块，底面 Y=4.35。
@@ -1969,6 +2626,21 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider }) {
   topCornice.position.set(gwCx, plinthTop - 0.10, gwCz);
   topCornice.castShadow = true;
   grp.add(topCornice);
+  const fanWhite = makeMat({ color: 0xf8faf7, roughness: 0.48, metalness: 0.08 });
+  for (const fanZ of [-3.9, 8.1]) {
+    const fan = new THREE.Group();
+    fan.name = 'ComplexGateway_Level2_CeilingFan';
+    fan.position.set(gwCx, plinthTop - 0.62, fanZ);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.08, 18), fanWhite);
+    fan.add(hub);
+    for (let bladeIndex = 0; bladeIndex < 3; bladeIndex++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.72), fanWhite);
+      blade.position.set(0, -0.006, -0.37);
+      blade.rotation.y = bladeIndex * Math.PI * 2 / 3;
+      fan.add(blade);
+    }
+    grp.add(fan);
+  }
 
   buildGatewayPorches(grp, palette, railMat, addCollider);
   buildGatewayDisplays(grp, palette, redPillarMat, addCollider);
@@ -2008,17 +2680,15 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider }) {
   // 一层穿楼门洞南北两面额枋金色立体牌匾「综 合 楼」（位于 1 层门洞顶、2 层镂空连廊下方，100% 对齐图 2 & 图 3！）
   const makeComplexSign = (zPos, rotY) => {
     const tex = makeSignDataTexture(320, 88, (ctx, w, h) => {
-      ctx.fillStyle = '#eceff3';
-      ctx.fillRect(0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#9e762c';
       ctx.font = '700 50px "Microsoft YaHei", "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('综  合  楼', w * 0.5, h * 0.52);
     });
-    const m = makeMat({ map: tex, roughness: 0.55, metalness: 0.25 });
+    const m = makeMat({ map: tex, transparent: true, alphaTest: 0.02, roughness: 0.55, metalness: 0.25 });
     m.userData._noUvCheck = true;
-    landmarkBox(grp, whiteMat, gwCx, level2FloorY + 0.46, zPos, 4.4, 0.84, 0.10);
     addNoticeFace(grp, m, gwCx, level2FloorY + 0.46, zPos + Math.cos(rotY) * 0.08, 4.32, 0.78, rotY);
   };
   makeComplexSign(-6.90, Math.PI); // 北口朝操场（-Z）
@@ -3102,19 +3772,25 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     vbar.position.set(neFaceX + 0.22, baseY + 5.10, coreZ + gx);
     grp.add(vbar);
   }
-  const neSignTex = makeSignDataTexture(256, 72, (ctx, w, h) => {
-    ctx.fillStyle = '#dfe3e8';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#a87d2e';
-    ctx.font = '700 42px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+  // 两处教学楼共用透明金字。深金侧边与高光表现字厚，单面朝东，不生成背板。
+  const teachingGold = makeSignDataTexture(576, 128, (ctx, w, h) => {
+    ctx.font = '700 92px "Microsoft YaHei", "Noto Sans SC", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('教  学  楼', w * 0.5, h * 0.52);
+    const gold = ctx.createLinearGradient(0, 16, 0, h - 16);
+    gold.addColorStop(0, '#ffe18a');
+    gold.addColorStop(0.50, '#d6a742');
+    gold.addColorStop(1, '#aa7527');
+    for (const [i, ch] of [...'教学楼'].entries()) {
+      const x = w / 2 + (i - 1) * 158;
+      ctx.fillStyle = '#85591e';
+      for (let d = 5; d > 0; d--) ctx.fillText(ch, x + d, h / 2 + d);
+      ctx.fillStyle = gold;
+      ctx.fillText(ch, x, h / 2);
+    }
   });
-  const neSignMat = makeMat({ map: neSignTex, roughness: 0.58, metalness: 0.25 });
-  neSignMat.userData._noUvCheck = true;
-  const neSignPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 3.15), neSignMat);
-  neSignPlate.position.set(neFaceX + 0.22, baseY + 3.78, coreZ);
-  grp.add(neSignPlate);
+  const teachingSign = makeMat({ map: teachingGold, transparent: true, alphaTest: 0.02,
+    side: THREE.FrontSide, roughness: 0.55, metalness: 0.25 });
+  addNoticeFace(grp, teachingSign, neWhiteFace.position.x + 0.098, baseY + 3.78, coreZ, 3.15, 0.70, Math.PI / 2);
 
   // 3–6F 双柱之间的 4 层深凹白栏杆格栅走廊洞
   for (let fl = 0; fl < 4; fl++) {
@@ -3142,28 +3818,27 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   //   - 大树背后段 (z = -27.2 .. -19.2): 2–6F 整齐明亮浅青绿教室窗列
   //   - 南跨 (z = -9.8): 1 层深凹敞开楼梯门洞 + 上方金色「教 学 楼」+ 2–5 层居中单扇方形绿窗
   //   - 北跨 (z = -14.8): 1 层宽敞开通道门洞 + 2–4 层宽幅带白护栏与防护格栅走廊大洞
-  const whiteSkin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 19.6, 20.6), pureWhiteWallMat);
-  whiteSkin.position.set(-48.46, baseY + 9.8, -17.5);
+  const whiteSkin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 14.65, 20.6), pureWhiteWallMat);
+  whiteSkin.position.set(-48.46, baseY + 12.275, -17.5);
   whiteSkin.receiveShadow = true;
   grp.add(whiteSkin);
 
-  // 大树背后纯白教室窗列（2–6F × 3 列，完美呼应红框左侧明亮白墙绿窗！）
+  // 二楼窗中心原在 5.55m，靠牌的两扇只抬窗台，避免牌顶穿入玻璃。
+  const cvY = 4.72, cvHeight = 1.05, cvZ = -21.6, cvWidth = 4.2;
+  const cvTop = cvY + cvHeight / 2;
   for (let fl = 0; fl < 5; fl++) {
     const wy = baseY + 5.45 + fl * 3.18;
     for (const wz of [-20.4, -23.4, -26.2]) {
-      const bwin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.68, 1.72), palette.glassMatte);
-      bwin.position.set(-48.32, wy, wz);
+      const aboveBoard = Math.abs(wz - cvZ) < (cvWidth + 1.72) / 2;
+      const sill = aboveBoard ? Math.max(wy - 0.84, cvTop + 0.055) : wy - 0.84;
+      const head = wy + 0.84;
+      const bwin = new THREE.Mesh(new THREE.BoxGeometry(0.14, head - sill, 1.72), palette.glassMatte);
+      bwin.position.set(-48.32, (head + sill) / 2, wz);
       grp.add(bwin);
     }
   }
 
   // 南跨：1 层楼梯门洞 + 内部斜楼梯 + 2–5 层居中单扇绿窗
-  const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.45, 2.75), darkEntryMat);
-  leftDoor.position.set(-48.34, baseY + 1.82, -9.8);
-  const stairHint = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.25, 2.2), palette.stoneLightGray);
-  stairHint.position.set(-48.30, baseY + 1.55, -9.8);
-  stairHint.rotation.x = 0.45;
-  grp.add(leftDoor, stairHint);
   for (let fl = 0; fl < 4; fl++) {
     const wy = baseY + 5.65 + fl * 3.35;
     const swin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.75, 1.55), palette.glassMatte);
@@ -3172,9 +3847,6 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   }
 
   // 北跨：1 层宽敞开通道门洞 + 2–4 层宽幅横向防护网走廊大洞（红圈里超醒目的宽格栅窗！）
-  const rightDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.65, 4.45), darkEntryMat);
-  rightDoor.position.set(-48.34, baseY + 1.92, -14.8);
-  grp.add(rightDoor);
   for (let fl = 0; fl < 4; fl++) {
     const cy = baseY + 5.75 + fl * 3.35;
     const cav = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.35, 4.40), darkEntryMat);
@@ -3183,6 +3855,10 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 4.44), pureWhiteWallMat);
     lowerRail.position.set(-48.28, cy - 0.78, -14.8);
     grp.add(cav, lowerRail);
+    if (fl === 0) {
+      addNoticeFace(grp, teachingSign, lowerRail.position.x + 0.098, lowerRail.position.y,
+        lowerRail.position.z, 3.42, 0.76, Math.PI / 2);
+    }
     for (let bar = 0; bar < 3; bar++) {
       const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 4.36), grilleMat);
       hbar.position.set(-48.24, cy - 0.15 + bar * 0.48, -14.8);
@@ -3190,14 +3866,7 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     }
   }
 
-  // 门前连续宽大浅灰石材过渡台阶（3 级微阶，平顺过渡不绊脚！）
-  for (let s = 0; s < 3; s++) {
-    const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12 + (2 - s) * 0.08, 10.6), palette.stoneLightGray);
-    stepM.position.set(-48.10 + s * 0.44, baseY + (0.12 + (2 - s) * 0.08) * 0.5, -12.6);
-    stepM.receiveShadow = true;
-    grp.add(stepM);
-  }
-
+  // 宿舍楼保留原有实体底板。
   const makeLabelBoard = (text, w, h, x, y, z, rotY = 0) => {
     const tex = makeSignDataTexture(256, 80, (ctx, cw, ch) => {
       ctx.fillStyle = '#f4f6f9';
@@ -3215,11 +3884,10 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     mesh.rotation.y = rotY;
     grp.add(mesh);
   };
-  makeLabelBoard('教  学  楼', 3.4, 0.86, -48.30, 4.35, -9.8, Math.PI * 0.5);
   makeLabelBoard('宿  舍  楼', 4.6, 1.02, -46.0,  4.45, 32.26, Math.PI);
 
   // C. 教学楼东口北侧红黄社会主义核心价值观文化牌（还原图 2/8/9！）
-  const cvTex = makeSignDataTexture(384, 128, (ctx, w, h) => {
+  const cvTex = makeSignDataTexture(512, 128, (ctx, w, h) => {
     ctx.fillStyle = '#d42c24';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#f4d36a';
@@ -3233,8 +3901,8 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   });
   const cvMat = makeMat({ map: cvTex, roughness: 0.78 });
   cvMat.userData._noUvCheck = true;
-  const cvBoard = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.45, 4.2), cvMat);
-  cvBoard.position.set(-48.30, 3.85, -21.6);
+  const cvBoard = new THREE.Mesh(new THREE.BoxGeometry(0.10, cvHeight, cvWidth), cvMat);
+  cvBoard.position.set(-48.30, cvY, cvZ);
   grp.add(cvBoard);
 
   // D. 南突翼及综合楼南口、教学楼东广场。
@@ -3611,15 +4279,26 @@ export function buildSanyaSizhongBuildings(parent, { addCollider } = {}) {
   let totalMeshes = 0;
   const audits = [];
   let dormBlueprintGroup = null;
+  let teachingBlueprintGroup = null;
 
   for (const bp of SANYA_SIZHONG_BLUEPRINTS) {
     const built = buildBuildingFromBlueprint(group, bp, {
       // 宿舍对应各楼层单独管理碰撞，其余建筑保留蓝图边界。
-      addCollider: bp.id === 'south_dorm' ? null : addCollider,
+      addCollider: bp.id === 'south_dorm'
+        ? null
+        : bp.id === 'west_teaching'
+          ? (minX, maxX, minZ, maxZ) => {
+              if (maxZ <= -27.75) addCollider?.(minX, maxX, minZ, maxZ);
+            }
+          : addCollider,
     });
     if (bp.id === 'south_dorm') {
       dormBlueprintGroup = built.group;
       openDormitoryBlueprintShell(built.group);
+    }
+    if (bp.id === 'west_teaching') {
+      teachingBlueprintGroup = built.group;
+      openTeachingBlueprintShell(built.group);
     }
     totalMeshes += built.stats?.meshes || 0;
     audits.push({ id: bp.id, stats: built.stats, validation: built.validation });
@@ -3645,6 +4324,10 @@ export function buildSanyaSizhongBuildings(parent, { addCollider } = {}) {
     dormRoofGroup,
     dormExteriorGroups: [dormBlueprintGroup, dormFacadeGroup].filter(Boolean),
   });
+  const teaching = buildTeachingFirstFloor(group, {
+    addCollider,
+    exteriorGroups: [teachingBlueprintGroup].filter(Boolean),
+  });
   buildGrandPodiumAndFlags(group, sharedPalette, { addCollider });
   buildMainGate(group, sharedPalette, { addCollider });
   const showDormAC = buildCampusSignageAndAC(group, sharedPalette, { addCollider });
@@ -3662,10 +4345,11 @@ export function buildSanyaSizhongBuildings(parent, { addCollider } = {}) {
     },
     audit: audits,
     update: (player) => {
-      if (!dormitory.update(player)) return false;
+      const dormChanged = dormitory.update(player);
+      const teachingChanged = teaching.update(player);
       showDormAC(dormFacadeGroup.visible);
-      return true;
+      return dormChanged || teachingChanged;
     },
-    isBlocked: dormitory.isBlocked,
+    isBlocked: (...args) => dormitory.isBlocked(...args) || teaching.isBlocked(...args),
   };
 }

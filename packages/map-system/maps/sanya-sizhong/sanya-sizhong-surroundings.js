@@ -26,6 +26,7 @@ import { addCampusBikesBatch, CAMPUS_BIKE_PALETTE, CAMPUS_SCOOTER_PALETTE } from
 import { PLAN } from './sanya-sizhong-plan.js';
 import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
 import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormitory.js';
+import { getSanyaTeachingGroundY } from './sanya-sizhong-teaching.js';
 
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
@@ -33,13 +34,13 @@ export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 
 // 门洞用世界坐标。面朝南时，+X 是左手的综合楼，-X 是右手的教学楼。
 const gatewayBaseY = 0.10;
 export const COMPLEX_GATEWAY_SPEC = Object.freeze({
-  cx: -44, baseY: gatewayBaseY, hallY: gatewayBaseY + 0.60, ceilingY: 4.35,
+  cx: -44, baseY: 0.10, hallY: 0.85, ceilingY: 4.35,
   westX: -48.5, eastX: -39.5, northZ: -6.8, southZ: 13.2,
   northToeZ: -8.6, northWestX: -46.95, northEastX: -39.65,
   southToeZ: 14.9, southWestX: -47.25, rampX: -41.95, southEastX: -40.75,
-  endSteps: 4, wallStartZ: -2, aisleHalf: 3.25,
-  sideStartZ: -6.4, sideEndZ: -2.2, pathHalf: 2.1,
-  sideRun: 2.25, sideSteps: 7, sideRise: 1.12, topLandingRun: 1.98,
+  endSteps: 5, wallStartZ: -2, aisleHalf: 3.25,
+  sideStartZ: -6.4, sideEndZ: -2.2, pathHalf: 2.35,
+  sideRun: 2.05, sideSteps: 6, sideRise: 0.80, topLandingRun: 1.98,
 });
 
 function gatewayGroundY(x, z) {
@@ -597,6 +598,9 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     // 宿舍楼内优先按角色当前楼层采样；踏上两处楼梯时沿踏步连续抬升。
     const dormY = getSanyaDormitoryGroundY(wx, wz, refY);
     if (Number.isFinite(dormY)) return dormY;
+    // 教学楼 1F 与东立面九级大台阶、花架过渡阶共享同一高度真源。
+    const teachingY = getSanyaTeachingGroundY(wx, wz, refY);
+    if (Number.isFinite(teachingY)) return teachingY;
     const gatewayY = gatewayGroundY(wx, wz);
     if (gatewayY !== null) return gatewayY;
     // 操场主椭圆、羽毛球场、双联四色篮球场

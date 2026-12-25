@@ -10,6 +10,7 @@ import { resetCampusBikeRegistry, finalizeCampusBikeRegistry } from '../../../wo
 import { MAP_BOUNDS, DEFAULT_SPAWN, MAP_TELEPORTS, SANYA4_MAP_SPEC } from './sanya-sizhong-config.js';
 import { buildSanyaSizhongBuildings } from './sanya-sizhong-buildings.js';
 import { dormitoryFloorAt } from './sanya-sizhong-dormitory.js';
+import { teachingFloorAt } from './sanya-sizhong-teaching.js';
 import { buildSanyaSizhongSurroundings } from './sanya-sizhong-surroundings.js';
 
 export function buildSanyaSizhongWorld() {
@@ -45,7 +46,8 @@ export function buildSanyaSizhongWorld() {
     getGroundY: surroundings.getGroundY,
     cacheStaticShadows: true,
     isBlocked: buildings.isBlocked,
-    isIndoors: ({ x, y, z }) => dormitoryFloorAt(x, z, y) >= 0,
+    isIndoors: ({ x, y, z }) =>
+      dormitoryFloorAt(x, z, y) >= 0 || teachingFloorAt(x, z, y) >= 0,
     update: (_dt, _timeSeconds, playerPosition) => buildings.update?.(playerPosition),
   };
 }
