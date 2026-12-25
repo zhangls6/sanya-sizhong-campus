@@ -51,7 +51,7 @@ export const SANYA_TEACHING = Object.freeze({
     corridor: Object.freeze({ minX: -62.0, maxX: -58.8, minZ: -27.3, maxZ: 16.4 }),
     east: Object.freeze({ minX: -58.8, maxX: -48.6, minZ: -27.5, maxZ: 16.4 }),
     northRestroom: Object.freeze({ minX: -69.2, maxX: -59.0, minZ: -45.6, maxZ: -36.8 }),
-    northClass: Object.freeze({ minX: -58.8, maxX: -44.8, minZ: -45.6, maxZ: -36.8 }),
+    northClass: Object.freeze({ minX: -56.4, maxX: -44.8, minZ: -45.6, maxZ: -36.8 }),
   }),
 });
 

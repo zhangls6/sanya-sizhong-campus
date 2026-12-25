@@ -1771,13 +1771,13 @@ function buildTeachingExterior(grp, wall, collider) {
   // 两段西墙的端面搭接 10cm，余下 8cm 形成退台封口。
   facade(true, -69.41, -45.96, -27.70, [
     [-44.5, -42.0, true], [-40.4, -37.9, true],
-    [-35.8, -32.9], [-31.6, -28.7],
+    [-35.8, -32.9], [-30.9, -28.2],
   ]);
   // 北面西端用 4cm 角块包住西墙端头，东端最后 1cm 与校训墙共用。
   strip(walls, false, -45.98, 0.04, -69.50, -69.32, bottom, shoulder);
   facade(false, -45.91, -69.32, -44.51, [
     [-67.8, -65.2, true], [-63.2, -60.6, true],
-    [-57.6, -54.8], [-53.2, -50.4], [-48.8, -46.0],
+    [-58.55, -56.85], [-54.8, -51.6], [-49.8, -46.6],
   ]);
 
   // 西南角从首层端墙回接南突翼。墙顶 6cm 在腰线后退入 4cm，与蓝图咬合 2cm。
@@ -1812,6 +1812,117 @@ function buildTeachingExterior(grp, wall, collider) {
   batch('Frames', frame, frames);
   batch('Trim', trim, trims);
   batch('Glass', glass, panes, new THREE.PlaneGeometry());
+}
+
+/** 播音桌局部 +X 朝向操作员，显示器和桌麦均收在西窗台以下。 */
+function buildTeachingBroadcastDesk(interior, { steel, black, red, blue, collider }) {
+  const desk = new THREE.Group();
+  desk.name = 'Teaching_1F_BroadcastDesk';
+  desk.position.set(-68.4, SANYA_TEACHING.floorY, -29.6);
+  interior.add(desk);
+  const wood = makeMat({ color: 0xb88b60, roughness: 0.76 });
+  const screen = makeMat({
+    map: makeSignDataTexture(256, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#142938'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 38; i++) {
+        const level = 4 + 30 * Math.abs(Math.sin(i * 0.43) * Math.cos(i * 0.86));
+        ctx.fillStyle = '#58d8bb'; ctx.fillRect(15 + i * 6, 54 - level, 4, level * 2);
+      }
+      ctx.fillStyle = '#7ac2e1'; ctx.fillRect(15, 103, 226, 5);
+      ctx.fillStyle = '#ffc469'; ctx.fillRect(15, 103, 96, 5);
+    }), roughness: 0.82,
+  });
+  landmarkBox(desk, wood, 0, 0.73, 0, 0.96, 0.06, 2.16);
+  const neck = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.21, 0), new THREE.Vector3(0.18, 0.25, 0),
+  ), 10, 0.009, 8, false);
+  const foam = new THREE.SphereGeometry(0.035, 12, 8);
+  for (const side of [-1, 1]) {
+    landmarkBox(desk, wood, 0, 0.35, side * 0.97, 0.84, 0.70, 0.06);
+    const z = side * 0.31;
+    landmarkBox(desk, steel, -0.24, 0.81, z, 0.08, 0.10, 0.10);
+    landmarkBox(desk, black, -0.24, 0.975, z, 0.055, 0.27, 0.50);
+    addNoticeFace(desk, screen, -0.198, 0.975, z, 0.46, 0.23, Math.PI / 2);
+
+    const micZ = side * 0.60;
+    landmarkBox(desk, black, 0.17, 0.78, micZ, 0.16, 0.04, 0.12);
+    const stem = new THREE.Mesh(neck, steel);
+    stem.position.set(0.17, 0.80, micZ);
+    const mic = new THREE.Mesh(foam, black);
+    mic.position.set(0.35, 1.05, micZ);
+    mic.scale.x = 1.7;
+    mic.rotation.z = 0.22;
+    desk.add(stem, mic);
+  }
+  // 八路推子和两色按键按材质合批。
+  landmarkBox(desk, black, 0.19, 0.79, 0, 0.36, 0.06, 0.74);
+  for (let i = 0; i < 8; i++) {
+    const z = (i - 3.5) * 0.085;
+    landmarkBox(desk, steel, 0.22, 0.824, z, 0.22, 0.008, 0.012);
+    landmarkBox(desk, steel, 0.15 + (i * 3 % 5) * 0.035, 0.84, z, 0.026, 0.024, 0.056);
+    landmarkBox(desk, i < 4 ? blue : red, 0.065, 0.83, z, 0.035, 0.02, 0.045);
+  }
+  batchLandmarkBoxes(desk);
+  const { x, z } = desk.position;
+  collider(x - 0.48, x + 0.48, z - 1.08, z + 1.08);
+}
+
+/** 北翼西窗下的直饮水机。以机背为 X 原点，柜门朝东。 */
+function buildTeachingWaterDispenser(interior, { steel, black, red, blue, collider }) {
+  const unit = new THREE.Group();
+  unit.name = 'Teaching_1F_WaterDispenser';
+  unit.position.set(-69.26, SANYA_TEACHING.floorY, -33.8);
+  interior.add(unit);
+  const brushed = makeMat({
+    map: makeSignDataTexture(256, 128, (ctx, w, h) => {
+      const shine = ctx.createLinearGradient(0, 0, w, 0);
+      shine.addColorStop(0, '#a3b0b7'); shine.addColorStop(0.35, '#e1e9ec'); shine.addColorStop(1, '#aebbc3');
+      ctx.fillStyle = shine; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      for (let y = 0; y < h; y += 2) ctx.fillRect(32 * Math.sin(y), y, w, 1);
+    }), roughness: 0.46, metalness: 0.52,
+  });
+  landmarkBox(unit, black, 0.23, 0.03, 0, 0.40, 0.06, 1.72);
+  landmarkBox(unit, steel, 0.2175, 0.31, 0, 0.435, 0.50, 1.80);
+  for (const side of [-1, 1]) {
+    landmarkBox(unit, brushed, 0.455, 0.31, side * 0.445, 0.04, 0.46, 0.86);
+    landmarkBox(unit, black, 0.4875, 0.35, side * 0.065, 0.025, 0.14, 0.024);
+  }
+
+  // 四边围出真实凹槽，黑色格栅低于前沿，龙头出水口对准槽内。
+  landmarkBox(unit, steel, 0.24, 0.58, 0, 0.48, 0.04, 1.80);
+  landmarkBox(unit, brushed, 0.075, 0.67, 0, 0.15, 0.14, 1.80);
+  landmarkBox(unit, brushed, 0.4575, 0.67, 0, 0.045, 0.14, 1.80);
+  for (const z of [-0.87, 0.87]) landmarkBox(unit, brushed, 0.2925, 0.67, z, 0.285, 0.14, 0.06);
+  addInstancedBatch(unit, 'Teaching_WaterDrain', new THREE.BoxGeometry(0.285, 0.024, 0.036), black,
+    Array.from({ length: 29 }, (_, i) => ({ position: [0.2925, 0.635, (i - 14) * 0.058] })));
+  const label = makeSignDataTexture(768, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#1267a5'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 46px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+    ctx.fillText('校园直饮水 · 节约用水', w / 2, h / 2, w - 24);
+  });
+  addNoticeFace(unit, makeMat({ map: label, roughness: 0.78 }), 0.495, 0.67, 0, 1.56, 0.13, Math.PI / 2);
+
+  // 半圆管最高点 = 0.919 + 0.105 + 0.016 = 1.04m，距窗台 8cm。
+  const taps = [-0.56, 0, 0.56];
+  addInstancedBatch(unit, 'Teaching_WaterNecks', new THREE.TorusGeometry(0.105, 0.016, 10, 20, Math.PI),
+    steel, taps.map(z => ({ position: [0.21, 0.919, z] })));
+  addInstancedBatch(unit, 'Teaching_WaterTaps', new THREE.CylinderGeometry(1, 1, 1, 12), steel,
+    taps.flatMap(z => [
+      { position: [0.105, 0.8295, z], scale: [0.016, 0.179, 0.016] },
+      { position: [0.315, 0.889, z], scale: [0.019, 0.06, 0.019] },
+      { position: [0.136, 0.80, z], scale: [0.032, 0.062, 0.032], rotation: [0, 0, Math.PI / 2] },
+    ]));
+  const dot = new THREE.CylinderGeometry(0.021, 0.021, 0.012, 16);
+  for (const z of taps) {
+    const indicator = new THREE.Mesh(dot, z > 0 ? red : blue);
+    indicator.rotation.z = Math.PI / 2;
+    indicator.position.set(0.173, 0.80, z);
+    unit.add(indicator);
+  }
+  batchLandmarkBoxes(unit);
+  collider(-69.30, -68.72, -34.75, -32.85);
 }
 
 /** 教学楼首层与双跑梯间，室内碰撞按玩家脚下高度分层。 */
@@ -1866,6 +1977,11 @@ function buildTeachingFirstFloor(parent) {
     const mesh = landmarkBox(target, mat, x, y, z, w, h, d, cast);
     mesh.userData.noBuildingFade = true;
     return mesh;
+  };
+  const illustratedFace = (x, y, z, w, h, draw, yaw = 0, density = 320, alphaTest = 0) => {
+    const map = makeSignDataTexture(Math.round(w * density), Math.round(h * density), draw);
+    addNoticeFace(interior, makeMat({ map, roughness: 0.82,
+      ...(alphaTest > 0 ? { transparent: true, alphaTest } : {}) }), x, floorY + y, z, w, h, yaw);
   };
   const collider = (x0, x1, z0, z1) => {
     const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
@@ -1936,12 +2052,14 @@ function buildTeachingFirstFloor(parent) {
 
   buildTeachingExterior(grp, wall, collider);
 
-  // 西排北界比东排内收 20cm，端墙内表面分别齐到 -27.3 和 -27.5。
-  wallZ(t.rooms.west.minZ - 0.07, eastWing.minX, t.rooms.west.maxX - 0.07);
+  // 高一(4)班与广播室共用隔墙，西端咬入退台 8cm，接到北翼西墙内面。
+  wallZ(t.rooms.west.minZ - 0.07, northWing.minX, t.rooms.west.maxX - 0.07);
   wallZ(16.47, eastWing.minX, -48.61);
   wallX(-44.50, -45.93, -37.20, floorY, 5.05);
-  // 瓷砖距西墙内面至少 2cm，顶边低于教室窗台 4cm。
-  box(halfTile, -69.21, floorY + 0.56, (-45.70 + 16.25) / 2, 0.02, 1.04, 16.25 + 45.70);
+  // 两翼瓷砖随西墙退台，背面离墙 2cm，顶边低于窗台 4cm。
+  for (const [x, z0, z1] of [[-69.21, -27.30, 16.25], [-69.29, -45.70, -27.50]]) {
+    box(halfTile, x, floorY + 0.56, (z0 + z1) / 2, 0.02, 1.04, z1 - z0);
+  }
 
   const redSign = (label, vertical = false) => {
     const chars = [...label];
@@ -2110,7 +2228,6 @@ function buildTeachingFirstFloor(parent) {
     ['高一(5)班', -21.4, -16.55], ['高一(6)班', -27.0, -21.4],
   ];
   const westX = t.rooms.west.maxX, eastX = t.rooms.east.minX;
-  wallX(westX, t.rooms.east.minZ, t.rooms.west.minZ);
   const eastX0 = eastX + 0.07, eastX1 = -48.75;
   const blackboard = makeMat({ color: 0x263e39, roughness: 0.75 });
   for (const [roomSide, x, rooms] of [['west', westX, westRooms], ['east', eastX, eastRooms]]) {
@@ -2121,6 +2238,48 @@ function buildTeachingFirstFloor(parent) {
       box(blackboard, west ? -65.6 : -53.8, floorY + 1.90, z1 - 0.10, 2.35, 1.42, 0.05);
     }
   }
+  // 循环只建各班南墙；高一(6)班北墙接到走廊和东窗间墙的内面。
+  wallZ(-27.0, eastX0, eastX1);
+
+  // 广播室：西墙沿用常显窗墙，东墙从北到南依次为观察窗和内开门。
+  {
+    const window0 = -30.80, window1 = -29.10, windowZ = (window0 + window1) / 2;
+    const door0 = -28.72, door1 = -27.78, doorZ = (door0 + door1) / 2;
+    const doorWidth = door1 - door0, jamb = 0.06, eastYaw = Math.PI / 2;
+    const sillY = floorY + 1.25, headY = floorY + 2.65;
+    wallZ(-31.4, northWing.minX, westX - 0.07);
+    wallX(westX, -31.4, window0);
+    wallX(westX, window0, window1, floorY, sillY);
+    wallX(westX, window0, window1, headY, ceilingY, wall, false);
+    wallX(westX, window1, door0 - jamb);
+    wallX(westX, door1 + jamb, t.rooms.west.minZ);
+    for (const z of [window0 + 0.03, window1 - 0.03]) {
+      box(steel, westX, (sillY + headY) / 2, z, 0.10, headY - sillY, 0.06);
+    }
+    for (const y of [sillY + 0.03, headY - 0.03]) {
+      box(steel, westX, y, windowZ, 0.10, 0.06, window1 - window0 - 0.12);
+    }
+    addNoticeFace(interior, glass, westX, (sillY + headY) / 2, windowZ,
+      window1 - window0 - 0.10, headY - sillY - 0.10, eastYaw);
+
+    // 门框和向西开足 90° 的木门均在净宽之外；亮窗与过梁不注册地面碰撞。
+    const frameTop = floorY + 2.82;
+    wallX(westX, door0 - jamb, door0, floorY, frameTop, darkGreen);
+    wallX(westX, door1, door1 + jamb, floorY, frameTop, darkGreen);
+    wallX(westX, door0 - jamb, door1 + jamb, frameTop, ceilingY, wall, false);
+    for (const y of [floorY + 2.24, frameTop - 0.03]) {
+      box(darkGreen, westX, y, doorZ, 0.14, 0.06, doorWidth);
+    }
+    addNoticeFace(interior, glass, westX - 0.025, floorY + 2.515, doorZ, doorWidth, 0.49, eastYaw);
+    addNoticeFace(interior, grille, westX + 0.025, floorY + 2.515, doorZ, doorWidth, 0.49, eastYaw);
+    const hingeX = westX - 0.07;
+    box(doorWood, hingeX - doorWidth / 2, floorY + 1.12, door0 - jamb / 2, doorWidth, 2.18, jamb);
+    collider(hingeX - doorWidth, hingeX, door0 - jamb, door0);
+    box(darkGreen, westX + 0.09, floorY + 3.01, doorZ, 0.04, 0.32, 0.88);
+    addNoticeFace(interior, redSign('广播室'), westX + 0.125, floorY + 3.01, doorZ, 0.84, 0.28, eastYaw);
+  }
+  buildTeachingBroadcastDesk(interior, { steel, black, red, blue, collider });
+  buildTeachingWaterDispenser(interior, { steel, black, red, blue, collider });
 
   // 独立卫生间：门扇贴室内侧，遮挡墙在入口后方，留出侧向绕行空间。
   const restroom = (label, x, z0, z1, dir) => {
@@ -2252,76 +2411,127 @@ function buildTeachingFirstFloor(parent) {
     2.50, 0.68, Math.PI / 2);
 
   // 男厕与高一(8)班落在东北翼北段，朝南开门直入区域③过厅。
-  const restroomNorth = t.rooms.northRestroom;
-  const restroomDoor = { minX: -65.30, maxX: -63.10 };
-  // 两间房共用开窗北墙；纵向隔墙直接接到其内面，不在玻璃后再砌一堵墙。
+  // 男厕南墙门洞后方的 U/L 折形挡墙，保留侧向绕行并避免直视高窗。
+  const restroomNorth = { minX: -69.32, maxX: -59.0, minZ: -45.82, maxZ: -36.8 };
+  const restroomDoor = { minX: -62.75, maxX: -61.35 };
   const northInnerZ = t.northWing.minZ + 0.18;
-  wallX(restroomNorth.maxX, northInnerZ, restroomNorth.maxZ);
-  wallZ(restroomNorth.maxZ, restroomNorth.minX + 0.07, restroomDoor.minX);
-  wallZ(restroomNorth.maxZ, restroomDoor.maxX, restroomNorth.maxX);
-  wallZ(restroomNorth.maxZ, restroomDoor.minX, restroomDoor.maxX, 4.92, ceilingY, wall, false);
-  for (const x of [restroomDoor.minX, restroomDoor.maxX]) {
-    box(granite, x, floorY + 1.64, restroomNorth.maxZ, 0.14, 3.28, 0.16, true);
-  }
-  wallX(-61.15, -43.95, -39.25, floorY, floorY + 2.08);
-  addNoticeFace(interior, redSign('男'), (restroomDoor.minX + restroomDoor.maxX) * 0.5,
-    floorY + 2.72, restroomNorth.maxZ + 0.10, 0.60, 0.60, 0);
+  wallX(-59.0, northInnerZ, -36.8);
+  wallZ(-36.8, -69.25, -62.75);
+  wallZ(-36.8, -62.75, -61.35, floorY + 2.36, ceilingY, wall, false);
+  wallZ(-36.8, -61.35, -59.07);
+  addNoticeFace(interior, redSign('\u7537'), -62.05, floorY + 2.58, -36.70, 0.36, 0.36, 0);
+  const wetSign = makeMat({
+    map: makeSignDataTexture(864, 480, (ctx, w, h) => {
+      ctx.fillStyle = '#fffdf6'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#b9282c'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.fillStyle = '#f2c84b';
+      ctx.beginPath(); ctx.moveTo(w * 0.18, h * 0.20); ctx.lineTo(w * 0.04, h * 0.78);
+      ctx.lineTo(w * 0.32, h * 0.78); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#b9282c'; ctx.lineWidth = 12; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.strokeStyle = '#b9282c'; ctx.lineWidth = 14; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(w * 0.18, h * 0.39); ctx.lineTo(w * 0.18, h * 0.57); ctx.stroke();
+      ctx.fillStyle = '#b9282c'; ctx.beginPath(); ctx.arc(w * 0.18, h * 0.67, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b9282c'; ctx.font = 'bold 78px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('\u5730\u9762\u6e7f\u6ed1', w * 0.64, h * 0.38, w * 0.60);
+      ctx.fillText('\u6ce8\u610f\u5b89\u5168', w * 0.64, h * 0.64, w * 0.60);
+    }), roughness: 0.82,
+  });
+  addNoticeFace(interior, wetSign, -63.12, floorY + 2.08, -36.70, 0.54, 0.30, 0);
+  wallX(-61.35, -39.50, -36.87, floorY, ceilingY);
+  wallZ(-39.50, -64.30, -61.35, floorY, ceilingY);
+  wallX(-62.75, -38.10, -36.87, floorY, ceilingY);
+  const restroomDivider = makeMat({ color: 0xd8dde0, roughness: 0.84 });
+  const dividerY = floorY + 2.05 / 2;
+  box(restroomDivider, -67.25, dividerY, -45.78, 1.90, 2.05, 0.03);
+  box(restroomDivider, -68.20, dividerY, -44.795, 0.05, 2.05, 1.89);
+  box(restroomDivider, -66.30, dividerY, -44.795, 0.05, 2.05, 1.89);
 
+  // 高一(8)班西墙开四格大窗，公告纸朝西面向采光过道。
   const northClass = t.rooms.northClass;
-  const classDoor = { minX: -56.55, maxX: -53.95 };
-  wallX(northClass.minX, northInnerZ, northClass.maxZ);
+  const classDoor = { minX: -53.20, maxX: -50.60 };
+  const westWindowZ = { minZ: -42.6, maxZ: -40.2 };
+  const westSillY = floorY + 1.15, westHeadY = floorY + 2.65;
+  wallX(northClass.minX, northInnerZ, westWindowZ.minZ, floorY, ceilingY);
+  wallX(northClass.minX, westWindowZ.minZ, westWindowZ.maxZ, floorY, westSillY);
+  wallX(northClass.minX, westWindowZ.minZ, westWindowZ.maxZ, westHeadY, ceilingY, wall, false);
+  wallX(northClass.minX, westWindowZ.maxZ, northClass.maxZ, floorY, ceilingY);
+  const westWindowZMid = (westWindowZ.minZ + westWindowZ.maxZ) * 0.5;
+  const westFrameX = northClass.minX - 0.045;
+  box(glass, northClass.minX, (westSillY + westHeadY) * 0.5, westWindowZMid,
+    0.035, westHeadY - westSillY - 0.08, westWindowZ.maxZ - westWindowZ.minZ - 0.08, false);
+  for (const z of [westWindowZ.minZ + 0.02, westWindowZ.maxZ - 0.02]) {
+    box(steel, westFrameX, (westSillY + westHeadY) * 0.5, z,
+      0.05, westHeadY - westSillY, 0.045, false);
+  }
+  for (const y of [westSillY + 0.02, westHeadY - 0.02]) {
+    box(steel, westFrameX, y, westWindowZMid,
+      0.05, 0.045, westWindowZ.maxZ - westWindowZ.minZ - 0.09, false);
+  }
+  box(steel, westFrameX, (westSillY + westHeadY) * 0.5, westWindowZMid,
+    0.038, westHeadY - westSillY, 0.045, false);
+  box(steel, westFrameX, (westSillY + westHeadY) * 0.5, westWindowZMid,
+    0.028, 0.045, westWindowZ.maxZ - westWindowZ.minZ - 0.09, false);
+  illustratedFace(northClass.minX - 0.085, 1.92, -39.35, 0.52, 0.68, (ctx, w, h) => {
+    ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#929da2'; ctx.lineWidth = Math.max(2, Math.round(w * 0.018));
+    ctx.strokeRect(w * 0.035, h * 0.025, w * 0.93, h * 0.95);
+    ctx.fillStyle = '#d9edf7'; ctx.fillRect(w * 0.055, h * 0.045, w * 0.89, h * 0.24);
+    ctx.fillStyle = '#33576a'; ctx.font = 'bold ' + Math.floor(w * 0.12) + 'px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('\u6821\u56ed\u516c\u544a', w / 2, h * 0.165, w * 0.84);
+    ctx.fillStyle = '#d5dadd';
+    for (let i = 0; i < 4; i++) ctx.fillRect(w * 0.14, h * (0.39 + i * 0.13), w * (i === 3 ? 0.60 : 0.72), Math.max(2, h * 0.018));
+  }, -Math.PI / 2);
+
   wallX(northClass.maxX, northInnerZ, northClass.maxZ);
-  const classWindows = [[-58.10, -57.00], [-53.50, -52.40]];
-  const classOpenings = [
-    ...classWindows.map(([x0, x1]) => ({ x0, x1, kind: 'window' })),
+  const southOpenings = [
+    { x0: -55.45, x1: -53.85, kind: 'window' },
     { x0: classDoor.minX, x1: classDoor.maxX, kind: 'door' },
-  ].sort((a, b) => a.x0 - b.x0);
-  let classWallCursor = northClass.minX;
-  for (const opening of classOpenings) {
-    if (opening.x0 > classWallCursor + 0.03) wallZ(northClass.maxZ, classWallCursor, opening.x0);
+    { x0: -49.95, x1: -48.35, kind: 'window' },
+  ];
+  let southCursor = northClass.minX;
+  for (const opening of southOpenings) {
+    if (opening.x0 > southCursor + 0.03) wallZ(-36.8, southCursor, opening.x0);
     if (opening.kind === 'door') {
-      wallZ(northClass.maxZ, opening.x0, opening.x1, 4.92, ceilingY, wall, false);
+      wallZ(-36.8, opening.x0, opening.x1, floorY + 2.36, ceilingY, wall, false);
     } else {
       const sillY = floorY + 1.45, headY = floorY + 2.78;
-      wallZ(northClass.maxZ, opening.x0, opening.x1, floorY, sillY);
-      wallZ(northClass.maxZ, opening.x0, opening.x1, headY, ceilingY, wall, false);
-      box(glass, (opening.x0 + opening.x1) * 0.5, (sillY + headY) * 0.5,
-        northClass.maxZ, opening.x1 - opening.x0 - 0.08, headY - sillY - 0.08,
-        0.035, false);
+      wallZ(-36.8, opening.x0, opening.x1, floorY, sillY);
+      wallZ(-36.8, opening.x0, opening.x1, headY, ceilingY, wall, false);
+      const mid = (opening.x0 + opening.x1) * 0.5;
+      box(glass, mid, (sillY + headY) * 0.5, -36.78,
+        opening.x1 - opening.x0 - 0.08, headY - sillY - 0.08, 0.035, false);
       for (const x of [opening.x0 + 0.02, opening.x1 - 0.02]) {
-        box(steel, x, (sillY + headY) * 0.5, northClass.maxZ + 0.045,
+        box(steel, x, (sillY + headY) * 0.5, -36.735,
           0.045, headY - sillY, 0.05, false);
       }
       for (const y of [sillY + 0.02, headY - 0.02]) {
-        box(steel, (opening.x0 + opening.x1) * 0.5, y, northClass.maxZ + 0.045,
-          opening.x1 - opening.x0, 0.045, 0.05, false);
+        box(steel, mid, y, -36.735, opening.x1 - opening.x0, 0.045, 0.05, false);
       }
     }
-    classWallCursor = opening.x1;
+    southCursor = opening.x1;
   }
-  if (classWallCursor < northClass.maxX) wallZ(northClass.maxZ, classWallCursor, northClass.maxX);
+  if (southCursor < -44.57) wallZ(-36.8, southCursor, -44.57);
   for (const x of [classDoor.minX, classDoor.maxX]) {
-    box(darkGreen, x, floorY + 1.18, northClass.maxZ - 0.04, 0.10, 2.30, 0.08);
+    box(darkGreen, x, floorY + 1.18, -36.76, 0.10, 2.30, 0.08);
   }
+  const leafZ = northClass.maxZ - 0.51;
   for (const side of [-1, 1]) {
     const hingeX = side < 0 ? classDoor.minX + 0.05 : classDoor.maxX - 0.05;
-    const leafZ = northClass.maxZ - 0.51;
     const leaf = box(doorWood, hingeX, floorY + 1.12, leafZ, 0.06, 2.16, 1.02);
     addNoticeFace(leaf, blessing, side * 0.035, 0.49, 0, 0.38, 0.38, side * Math.PI / 2);
-    box(glass, hingeX + side * 0.035, floorY + 1.78, leafZ,
-      0.035, 0.48, 0.78, false);
-    addNoticeFace(interior, grille, hingeX + side * 0.06, floorY + 1.78,
-      leafZ, 0.72, 0.42, side * Math.PI / 2);
+    box(glass, hingeX + side * 0.035, floorY + 1.78, leafZ, 0.035, 0.48, 0.78, false);
+    addNoticeFace(interior, grille, hingeX + side * 0.06, floorY + 1.78, leafZ, 0.72, 0.42, side * Math.PI / 2);
   }
-  const classBoard = makeMat({ map: makeClassTexture('高一(8)班'), roughness: 0.62 });
+  const classBoard = makeMat({ map: makeClassTexture('\u9ad8\u4e00(8)\u73ed'), roughness: 0.62 });
   classBoard.userData._noUvCheck = true;
-  box(black, -55.25, floorY + 2.38, northClass.maxZ + 0.16, 0.62, 0.48, 0.10);
-  addNoticeFace(interior, classBoard, -55.25, floorY + 2.38, northClass.maxZ + 0.22,
-    0.58, 0.42, 0);
-  addNoticeFace(interior, classBoard, -55.25, floorY + 2.38, northClass.maxZ + 0.10,
-    0.58, 0.42, Math.PI);
-  addNoticeFace(interior, makePlaque('厚德博学  求实创新'), -55.25, floorY + 2.96,
-    northClass.maxZ + 0.10, 2.40, 0.30, 0);
+  box(black, -51.90, floorY + 2.38, -36.60, 0.62, 0.48, 0.10);
+  addNoticeFace(interior, classBoard, -51.90, floorY + 2.38, -36.54, 0.58, 0.42, 0);
+  addNoticeFace(interior, classBoard, -51.90, floorY + 2.38, -36.66, 0.58, 0.42, Math.PI);
+  addNoticeFace(interior, makePlaque('\u539a\u5fb7\u535a\u5b66  \u6c42\u5b9e\u521b\u65b0'), -51.90,
+    floorY + 2.96, -36.68, 2.40, 0.30, 0);
+  box(blackboard, -44.90, floorY + 1.90, -41.3, 0.05, 1.42, 2.35);
 
   const addApproachFlight = (name, { outerX, innerX, minZ: z0, maxZ: z1, steps: count }) => {
     const span = outerX - innerX;
@@ -2407,10 +2617,6 @@ function buildTeachingFirstFloor(parent) {
     addNoticeFace(interior, makePlaque(label), x, y, z, w, h, yaw);
   };
   // 画布按实物宽高取样；所有正面使用原始 UV，仅旋转平面调整朝向。
-  const illustratedFace = (x, y, z, w, h, draw, yaw = 0, density = 320) => {
-    const map = makeSignDataTexture(Math.round(w * density), Math.round(h * density), draw);
-    addNoticeFace(interior, makeMat({ map, roughness: 0.82 }), x, floorY + y, z, w, h, yaw);
-  };
   const print = (ctx, text, x, y, size, color, font = '"Microsoft YaHei", "Noto Sans SC", sans-serif') => {
     ctx.font = 'bold ' + size + 'px ' + font;
     ctx.fillStyle = color;
@@ -2512,49 +2718,178 @@ function buildTeachingFirstFloor(parent) {
   collider(-58.40, -53.20, -11.74, -11.58);
   hydrant(-52.62, -11.66, -1);
 
-  // 区域③北墙朝南，水墨画布沿用原始像素与笔触，画框、柜体避开北梯。
+  // 区域③北墙朝南：五圣国学文化墙、2×6储物柜与两块法墨竖牌严格按西向东归位。
   const inkFont = 'KaiTi, STKaiti, "Noto Serif SC", serif';
-  const cultureWallZ = -36.60;
-  const inkPanel = (x, y, width, height, label, portrait = -1) => {
-    box(darkGreen, x, floorY + y, cultureWallZ + 0.06, width + 0.04, height + 0.04, 0.06);
-    illustratedFace(x, y, cultureWallZ + 0.11, width, height, (ctx, w, h) => {
-      const ink = '#292d28';
-      ctx.fillStyle = '#f7efd9'; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#534638'; ctx.lineWidth = 3; ctx.strokeRect(6, 6, w - 12, h - 12);
-      if (portrait >= 0) {
-        // 256 × 320：发髻、冠帽、长须和交领剪影，下方另留题名。
-        oval(ctx, 128, 137, 90, 92, '#e7d9bb');
-        oval(ctx, 128, 195, 78, 33, '#52564c');
-        oval(ctx, 128, 107, 44, 54, ink);
-        if (portrait % 2) {
-          ctx.fillStyle = ink; ctx.fillRect(88, 42, 80, 38); ctx.fillRect(76, 71, 104, 10);
-        } else oval(ctx, 128, 49, 21, 18, ink);
-        oval(ctx, 128, 116, 34, 38, '#dec6a2');
-        for (const dx of [-15, 15]) oval(ctx, 128 + dx, 113, 10, 3, ink);
-        oval(ctx, 128, 151 + portrait * 3, 28, 23 + portrait * 5, ink);
-        ctx.strokeStyle = '#eee5ce'; ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.moveTo(90, 172); ctx.lineTo(130, 207);
-        ctx.moveTo(164, 172); ctx.lineTo(113, 221); ctx.stroke();
-        print(ctx, label, 128, 269, 48, ink, inkFont);
-      } else {
-        print(ctx, label, w / 2, h / 2, Math.floor(w * 0.72), ink, inkFont);
-      }
-      ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
-      ctx.strokeRect(w - 38, h - 43, 23, 28);
-      print(ctx, '印', w - 26, h - 28, 18, '#b43327', inkFont);
-    }, 0, portrait >= 0 ? 320 : 300);
+  const cultureBackZ = -36.69;
+  const cultureFaceZ = -36.65;
+  const cultureStripZ = -36.70;
+  const drawPanelBase = (ctx, w, h) => {
+    ctx.fillStyle = '#f7efd9'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#534638'; ctx.lineWidth = Math.max(2, Math.round(w * 0.012));
+    ctx.strokeRect(6, 6, w - 12, h - 12);
   };
-  inkPanel(-67.0, 2.58, 0.88, 0.88, '思');
-  ['孔子', '孟子', '墨子', '老子'].forEach((name, i) => {
-    inkPanel(-62.65 + i * 1.15, 2.25, 0.80, 1.00, name, 3 - i);
+  const culturePortrait = (label) => (ctx, w, h) => {
+    const ink = '#292d28';
+    drawPanelBase(ctx, w, h);
+    const left = w * 0.18, right = w * 0.82, top = h * 0.08, bottom = h * 0.84;
+    const radius = (right - left) * 0.18;
+    ctx.fillStyle = '#e7d9bb';
+    ctx.beginPath();
+    ctx.moveTo(left, bottom); ctx.lineTo(left, top + radius);
+    ctx.quadraticCurveTo(left, top, left + radius, top);
+    ctx.lineTo(right - radius, top); ctx.quadraticCurveTo(right, top, right, top + radius);
+    ctx.lineTo(right, bottom); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#b79b78'; ctx.lineWidth = 3; ctx.stroke();
+    oval(ctx, w * 0.50, h * 0.40, w * 0.18, h * 0.18, ink);
+    oval(ctx, w * 0.50, h * 0.49, w * 0.14, h * 0.11, '#dec6a2');
+    oval(ctx, w * 0.50, h * 0.66, w * 0.29, h * 0.12, '#52564c');
+    ctx.fillStyle = ink; ctx.fillRect(w * 0.28, h * 0.16, w * 0.44, h * 0.08);
+    ctx.fillRect(w * 0.23, h * 0.23, w * 0.54, h * 0.025);
+    print(ctx, label, w * 0.50, h * 0.92, Math.max(18, Math.floor(h * 0.12)), ink, inkFont);
+    ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
+    ctx.strokeRect(w * 0.78, h * 0.76, w * 0.12, h * 0.14);
+    print(ctx, '印', w * 0.84, h * 0.83, Math.max(12, Math.floor(h * 0.08)), '#b43327', inkFont);
+  };
+  const culturePanel = (x, y, width, height, draw) => {
+    box(darkGreen, x, floorY + y, cultureBackZ, width + 0.04, height + 0.04, 0.04);
+    illustratedFace(x, y, cultureFaceZ, width, height, draw, 0, 320);
+  };
+  culturePanel(-67.16, 1.56, 0.58, 1.06, culturePortrait('老子'));
+  culturePanel(-66.44, 1.56, 0.58, 1.06, culturePortrait('墨子'));
+  culturePanel(-65.60, 1.54, 0.84, 0.88, (ctx, w, h) => {
+    drawPanelBase(ctx, w, h);
+    print(ctx, '思', w * 0.50, h * 0.54, Math.floor(h * 0.68), '#282b2a', inkFont);
+    ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
+    ctx.strokeRect(w * 0.78, h * 0.72, w * 0.12, h * 0.16);
+    print(ctx, '印', w * 0.84, h * 0.80, Math.max(12, Math.floor(h * 0.09)), '#b43327', inkFont);
   });
-  inkPanel(-57.90, 1.32, 0.42, 0.92, '法');
-  inkPanel(-58.45, 1.32, 0.42, 0.92, '墨');
-  box(mint, -59.90, floorY + 0.55, cultureWallZ + 0.36, 4.00, 0.84, 0.42, false);
-  box(steel, -53.10, floorY + 1.56, cultureWallZ + 0.10, 1.20, 1.62, 0.12, false);
-  box(glass, -53.10, floorY + 1.56, cultureWallZ + 0.18, 1.05, 1.42, 0.025, false);
-  for (let i = 0; i < 3; i++) box(wall, -53.10, floorY + 1.02 + i * 0.42,
-    cultureWallZ + 0.23, 1.04, 0.035, 0.06, false);
+  culturePanel(-64.76, 1.56, 0.58, 1.06, culturePortrait('孟子'));
+  culturePanel(-64.04, 1.56, 0.58, 1.06, culturePortrait('孔子'));
+  const drawMeanderStrip = (ctx, w, h) => {
+    ctx.strokeStyle = '#756b83'; ctx.lineWidth = Math.max(2, Math.round(h * 0.18));
+    ctx.lineJoin = 'miter'; ctx.lineCap = 'square';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.03, h * 0.50); ctx.lineTo(w * 0.15, h * 0.50);
+    ctx.lineTo(w * 0.15, h * 0.18); ctx.lineTo(w * 0.35, h * 0.18);
+    ctx.lineTo(w * 0.35, h * 0.82); ctx.lineTo(w * 0.57, h * 0.82);
+    ctx.lineTo(w * 0.57, h * 0.18); ctx.lineTo(w * 0.82, h * 0.18);
+    ctx.lineTo(w * 0.82, h * 0.50); ctx.lineTo(w * 0.97, h * 0.50); ctx.stroke();
+  };
+  // 「思」上方用透明窗格眉框；墙体两端的回纹分作错高短条。
+  illustratedFace(-65.60, 2.18, -36.66, 0.86, 0.34, (ctx, w, h) => {
+    ctx.fillStyle = '#756b83';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.04, h * 0.94); ctx.lineTo(w * 0.09, h * 0.48);
+    ctx.quadraticCurveTo(w * 0.50, -h * 0.06, w * 0.91, h * 0.48);
+    ctx.lineTo(w * 0.96, h * 0.94); ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.24, h * 0.87); ctx.lineTo(w * 0.27, h * 0.51);
+    ctx.quadraticCurveTo(w * 0.50, h * 0.17, w * 0.73, h * 0.51);
+    ctx.lineTo(w * 0.76, h * 0.87); ctx.closePath(); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#8f859b'; ctx.lineWidth = Math.max(2, Math.round(h * 0.035));
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.34, h * 0.53); ctx.lineTo(w * 0.34, h * 0.85);
+    ctx.moveTo(w * 0.50, h * 0.36); ctx.lineTo(w * 0.50, h * 0.85);
+    ctx.moveTo(w * 0.66, h * 0.53); ctx.lineTo(w * 0.66, h * 0.85);
+    ctx.moveTo(w * 0.28, h * 0.69); ctx.lineTo(w * 0.72, h * 0.69); ctx.stroke();
+  }, 0, 320, 0.3);
+  for (const x of [-67.62, -63.58]) {
+    for (const y of [2.06, 2.16]) {
+      illustratedFace(x, y, cultureStripZ, 0.36, 0.045, drawMeanderStrip, 0, 640, 0.3);
+    }
+  }
+
+  // 男厕门洞西侧的灰色设备门与2×6薄荷绿金属储物柜。
+  const deviceFrame = makeMat({ color: 0x5e686f, roughness: 0.72, metalness: 0.18 });
+  const devicePanel = makeMat({ color: 0xcbd1d3, roughness: 0.82, metalness: 0.06 });
+  box(deviceFrame, -68.45, floorY + 1.09, -36.70, 0.94, 2.18, 0.04);
+  box(devicePanel, -68.45, floorY + 1.09, -36.69, 0.82, 2.06, 0.03);
+  box(steel, -68.82, floorY + 1.12, -36.665, 0.025, 0.18, 0.035);
+  box(mint, -65.60, floorY + 0.47, -36.52, 4.20, 0.94, 0.38, false);
+  illustratedFace(-65.60, 0.47, -36.31, 4.04, 0.78, (ctx, w, h) => {
+    ctx.fillStyle = '#9ed8c5'; ctx.fillRect(0, 0, w, h);
+    const gapX = w * 0.018, gapY = h * 0.055;
+    const cellW = (w - gapX * 7) / 6, cellH = (h - gapY * 3) / 2;
+    ctx.strokeStyle = '#47555b'; ctx.lineWidth = Math.max(2, Math.round(w * 0.006));
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 6; col++) {
+        const x = gapX + col * (cellW + gapX), y = gapY + row * (cellH + gapY);
+        ctx.fillStyle = row % 2 ? '#8ccab6' : '#a9dfca'; ctx.fillRect(x, y, cellW, cellH);
+        ctx.strokeRect(x, y, cellW, cellH);
+        ctx.fillStyle = '#c4cdd0'; ctx.fillRect(x + cellW * 0.79, y + cellH * 0.44, cellW * 0.06, cellH * 0.12);
+        ctx.fillStyle = '#fffdf4'; ctx.fillRect(x + cellW * 0.10, y + cellH * 0.13, cellW * 0.25, cellH * 0.20);
+        print(ctx, String(row * 6 + col + 1), x + cellW * 0.225, y + cellH * 0.23,
+          Math.max(10, Math.floor(cellH * 0.18)), '#46545a');
+      }
+    }
+  }, 0, 260);
+  collider(-67.72, -63.48, -36.73, -36.32);
+
+  // 男厕门洞东侧两块椭圆形顶底浅米咖国学大竖牌，法在西、墨在东。
+  const lawPanel = (x, label) => {
+    illustratedFace(x, 1.48, -36.66, 0.56, 1.24, (ctx, w, h) => {
+      ctx.fillStyle = '#f4ead2';
+      ctx.strokeStyle = '#7b6652'; ctx.lineWidth = Math.max(2, Math.round(w * 0.012));
+      ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w * 0.43, h * 0.47, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#a38b70'; ctx.lineWidth = Math.max(1, Math.round(w * 0.006));
+      ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w * 0.39, h * 0.435, 0, 0, Math.PI * 2); ctx.stroke();
+      const sx = w * 0.23, sy = h * 0.09, sw = w * 0.54, sh = h * 0.20, r = Math.min(sw, sh) * 0.13;
+      ctx.fillStyle = '#65412d'; ctx.beginPath();
+      ctx.moveTo(sx + r, sy); ctx.lineTo(sx + sw - r, sy); ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + r);
+      ctx.lineTo(sx + sw, sy + sh - r); ctx.quadraticCurveTo(sx + sw, sy + sh, sx + sw - r, sy + sh);
+      ctx.lineTo(sx + r, sy + sh); ctx.quadraticCurveTo(sx, sy + sh, sx, sy + sh - r);
+      ctx.lineTo(sx, sy + r); ctx.quadraticCurveTo(sx, sy, sx + r, sy); ctx.closePath(); ctx.fill();
+      print(ctx, label, w / 2, h * 0.19, Math.max(18, Math.floor(h * 0.14)), '#fffdf4', inkFont);
+      const smallSize = Math.max(11, Math.floor(h * 0.055));
+      for (const [i, char] of ['經', '典', '錄'].entries()) print(ctx, char, w * 0.46, h * (0.39 + i * 0.085), smallSize, '#5b4635', inkFont);
+      for (const [i, char] of ['修', '身', '立', '德'].entries()) print(ctx, char, w * 0.64, h * (0.36 + i * 0.075), smallSize, '#5b4635', inkFont);
+      ctx.fillStyle = '#b43327'; ctx.fillRect(w * 0.39, h * 0.77, w * 0.22, h * 0.12);
+      print(ctx, '印', w / 2, h * 0.83, Math.max(11, Math.floor(h * 0.075)), '#fff6e6', inkFont);
+    }, 0, 320, 0.35);
+    for (const side of [-1, 1]) {
+      illustratedFace(x + side * 0.33, 1.48, cultureStripZ, 0.08, 0.06,
+        drawMeanderStrip, 0, 640, 0.3);
+    }
+  };
+  lawPanel(-60.58, '法');
+  lawPanel(-59.82, '墨');
+
+  // 高一(8)班南墙东段的落地透明玻璃画作展柜，归回东窗与北门洞柱之间。
+  const cabinetX = -46.70, cabinetZ = -36.48;
+  box(steel, cabinetX, floorY + 0.05, cabinetZ, 2.20, 0.10, 0.44, false);
+  box(steel, cabinetX, floorY + 2.05, cabinetZ, 2.20, 0.10, 0.44, false);
+  box(wall, cabinetX, floorY + 1.05, -36.68, 2.08, 1.89, 0.03, false);
+  for (const x of [-47.72, -45.68]) {
+    for (const z of [-36.65, -36.31]) box(steel, x, floorY + 1.05, z, 0.06, 1.89, 0.06, false);
+  }
+  for (const y of [0.35, 0.98, 1.61]) {
+    box(steel, cabinetX, floorY + y, cabinetZ, 1.96, 0.04, 0.36, false);
+  }
+  const watercolor = (index) => (ctx, w, h) => {
+    ctx.fillStyle = '#fffdf8'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = ['#6d4b3a', '#3b5967', '#78513f', '#4c6e55', '#674968', '#8a5b35'][index];
+    ctx.lineWidth = Math.max(3, Math.round(w * 0.018)); ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.globalAlpha = 0.60;
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = ['#d8a06e', '#86b7b0', '#e8c56d', '#97a9d2', '#d48788'][((index + i) % 5)];
+      ctx.beginPath();
+      ctx.arc(w * (0.18 + i * 0.17), h * (0.38 + 0.12 * Math.sin(index + i)), w * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    print(ctx, '学生水彩', w / 2, h * 0.84, Math.max(10, Math.floor(h * 0.12)), '#33424a');
+  };
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 2; col++) {
+      illustratedFace(-47.23 + col * 1.06, 0.52 + row * 0.63, -36.50, 0.94, 0.36,
+        watercolor(row * 2 + col), 0, 240);
+    }
+  }
+  box(glass, cabinetX, floorY + 1.05, -36.265, 2.10, 1.89, 0.01, false);
+  collider(-47.82, -45.58, -36.72, -36.24);
 
   // 办公室内档案柜从门外可见，柜体与把手均留在室内。
   wallLabel('办公室', officeDoorX, floorY + 2.78, -1.75, 1.30, 0.40, Math.PI);
@@ -2667,7 +3002,6 @@ function buildTeachingFirstFloor(parent) {
     print(ctx, '终结艾滋', w / 2, 455, 25, '#ba2434');
     ctx.fillStyle = '#cf2437'; ctx.fillRect(0, h - 24, w, 24);
   }, Math.PI);
-
   // 柜架与展示用品的占地止于门边，办公室通道和六级阶梯口保持净空。
   collider(-56.72, -56.28, -1.99, -1.68);
   collider(-56.20, -55.80, -1.97, -1.68);
@@ -2675,7 +3009,6 @@ function buildTeachingFirstFloor(parent) {
   collider(-53.40, -52.80, -2.11, -1.68);
   collider(-52.58, -49.22, -2.07, -1.68);
   collider(-56.34, -51.66, 0.89, 1.47);
-  collider(-61.95, -57.85, -36.46, -36.02);
 
   buildTeachingStairs(interior, { wall, ceiling, steel, granite, red, floorTex });
   for (const z of [-25.2, -20.2, -14.8, -2.0, 4.8, 12.8]) {
