@@ -14,7 +14,7 @@ import { buildBuildingFromBlueprint } from '../../../world-kits/src/campus-bluep
 import { createArchPalette, createArchKitBuilder } from '../../../world-kits/src/campus-arch-kit.js';
 import { SANYA_SIZHONG_BLUEPRINTS } from './sanya-sizhong-blueprints.js';
 import { SANYA_DORMITORY, dormitoryFloorAt } from './sanya-sizhong-dormitory.js';
-import { SANYA_TEACHING, teachingFloorAt } from './sanya-sizhong-teaching.js';
+import { SANYA_TEACHING, TEACHING_FLIGHTS, teachingFloorAt } from './sanya-sizhong-teaching.js';
 import { COMPLEX_GATEWAY_SPEC, TEACHING_PAVILION_DECK } from './sanya-sizhong-surroundings.js';
 
 const SMALL_GATE_X = -78.0;
@@ -1601,29 +1601,34 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
   // 1F 地坪、顶板和连续白色顶梁。
   box(floorMat, (t.minX + t.maxX) * 0.5, floorY - 0.035, (t.minZ + t.maxZ) * 0.5,
     t.maxX - t.minX, 0.07, t.maxZ - t.minZ, false);
+  // 西阶梯顶平台止于 X=-48.5，补齐与教学楼地坪之间的 10cm 接缝。
+  const landing = t.westLanding;
+  box(floorMat, (t.maxX + landing.outerX) / 2, floorY - 0.035, (landing.minZ + landing.maxZ) / 2,
+    landing.outerX - t.maxX, 0.07, landing.maxZ - landing.minZ);
   box(ceiling, (t.minX + t.maxX) * 0.5, ceilingY + 0.035, (t.minZ + t.maxZ) * 0.5,
     t.maxX - t.minX, 0.07, t.maxZ - t.minZ, false);
   for (const x of [-68.9, -64.8, -60.4, -56.0, -51.4, -49.0]) {
-    box(beam, x, ceilingY - 0.10, (t.minZ + t.maxZ) * 0.5, 0.18, 0.20, t.maxZ - t.minZ - 0.32, false);
+    box(beam, x, ceilingY - 0.09, (t.minZ + t.maxZ) * 0.5, 0.18, 0.22, t.maxZ - t.minZ - 0.32, false);
   }
 
   // 立面基层：西墙、南北端墙和半墙白瓷砖。
-  wallX(-69.30, -27.55, 16.55);
-  wallZ(-27.55, -69.30, -48.68);
-  wallZ(16.55, -69.30, -48.68);
+  // 西排北界比东排内收 20cm，端墙内表面分别齐到 -27.3 和 -27.5。
+  wallX(-69.30, -27.44, 16.54);
+  wallZ(t.rooms.west.minZ - 0.07, -69.23, t.rooms.west.maxX - 0.07);
+  wallZ(t.rooms.east.minZ - 0.07, t.rooms.west.maxX - 0.07, -48.61);
+  wallZ(16.47, -69.23, -48.61);
   wallX(-69.23, -27.25, 16.25, floorY + 0.04, floorY + 1.18, halfTile, false);
 
-  const makeSign = (label, w = 0.86, h = 0.22) => {
-    const tex = makeSignDataTexture(256, 64, (ctx, cw, ch) => {
-      ctx.fillStyle = '#b32127'; ctx.fillRect(0, 0, cw, ch);
-      ctx.fillStyle = '#fff2c2';
-      ctx.font = '700 32px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+  const redSign = (label, vertical = false) => {
+    const chars = [...label];
+    const map = makeSignDataTexture(vertical ? 96 : 96 * chars.length, vertical ? 96 * chars.length : 96, (ctx, w, h) => {
+      ctx.fillStyle = '#b32127'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 72px "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(label, cw * 0.5, ch * 0.52, cw - 12);
+      chars.forEach((ch, i) => ctx.fillText(ch, vertical ? 48 : 48 + i * 96, vertical ? 48 + i * 96 : 48));
     });
-    const mat = makeMat({ map: tex, roughness: 0.62 });
-    mat.userData._noUvCheck = true;
-    return { mat, w, h };
+    return makeMat({ map, roughness: 0.78 });
   };
   const makePlaque = (label, color = '#e2bd59') => {
     const tex = makeSignDataTexture(384, 96, (ctx, w, h) => {
@@ -1637,8 +1642,7 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     mat.userData._noUvCheck = true;
     return mat;
   };
-  const makeClassTexture = (label, mirrored = false) => makeSignDataTexture(384, 96, (ctx, w, h) => {
-    if (mirrored) { ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); }
+  const makeClassTexture = (label) => makeSignDataTexture(384, 96, (ctx, w, h) => {
     const n = label.replace(/[^0-9]/g, '');
     ctx.fillStyle = '#263b4a'; ctx.fillRect(0, 0, w, h);
     const gradient = ctx.createLinearGradient(6, 6, w - 6, h - 6);
@@ -1648,7 +1652,6 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(`高一年级(${n})班`, w * 0.5, 31, w - 14);
     ctx.font = '500 19px Arial'; ctx.fillText(`Class ${n}, Senior 1`, w * 0.5, 68, w - 16);
-    if (mirrored) ctx.restore();
   });
 
   // 红纸与金字共用一张贴花，贴在全开的门扇朝门洞的一面。
@@ -1665,16 +1668,31 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     }),
     alphaTest: 0.4, roughness: 0.82,
   });
-  const classroomFacade = ({ x, z0, z1, label, index, roomSide }) => {
+  // 亮窗菱格只绘制格条，透空处保留室内视线。
+  const grille = makeMat({
+    map: makeSignDataTexture(288, 192, (ctx, w, h) => {
+      ctx.strokeStyle = '#b8c1c5'; ctx.lineWidth = 5;
+      ctx.beginPath();
+      for (let i = -h; i <= w + h; i += 72) {
+        ctx.moveTo(i, 0); ctx.lineTo(i + h, h);
+        ctx.moveTo(i, 0); ctx.lineTo(i - h, h);
+      }
+      ctx.stroke();
+    }),
+    alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78,
+  });
+  const motto = redSign('勤学善思');
+  const couplets = [redSign('书山有路勤为径', true), redSign('学海无涯苦作舟', true)];
+  const classroomFacade = ({ x, z0, z1, label, roomSide }) => {
     const corridorDir = roomSide === 'west' ? 1 : -1;
     const roomDir = -corridorDir;
     const doorWidth = 0.94;
     const doorHalf = doorWidth * 0.5;
-    const doorInset = 0.78;
-    const doorCenters = [z0 + doorInset, z1 - doorInset];
-    const gapCenter = (doorCenters[0] + doorCenters[1]) * 0.5;
-    const windowWidth = Math.min(1.52, doorCenters[1] - doorCenters[0] - doorWidth - 0.12);
-    const windowHalf = Math.max(0.38, windowWidth * 0.5);
+    const doorCenters = roomSide === 'east' ? [z0 + 0.76, z1 - 0.76] : [z0 + 0.78, z1 - 0.78];
+    const gapCenter = (z0 + z1) * 0.5;
+    // 短开间两侧各让出 14cm 门垛，窗宽只取两门之间的实际余量。
+    const windowWidth = Math.min(3.80, doorCenters[1] - doorCenters[0] - doorWidth - 0.28);
+    const windowHalf = windowWidth * 0.5;
     const windowZ0 = gapCenter - windowHalf;
     const windowZ1 = gapCenter + windowHalf;
     const openingRuns = [
@@ -1687,23 +1705,25 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       if (opening.kind === 'door') {
         const doorTop = floorY + 2.25;
         const grilleTop = floorY + 2.92;
-        wallX(x, opening.z0, opening.z1, floorY + 2.92, ceilingY, wall, false);
+        wallX(x, opening.z0, opening.z1, grilleTop + 0.08, ceilingY, wall, false);
         for (const edge of [-1, 1]) {
-          box(darkGreen, x + corridorDir * 0.025, floorY + 1.15, opening.center + edge * doorHalf,
-            0.10, 2.30, 0.07);
-          box(darkGreen, x + corridorDir * 0.025, floorY + 2.92, opening.center + edge * doorHalf,
-            0.10, 0.08, 0.07);
+          box(darkGreen, x + corridorDir * 0.025, floorY + 1.16, opening.center + edge * doorHalf,
+            0.10, 2.28, 0.07);
         }
-        box(darkGreen, x + corridorDir * 0.025, floorY + 2.96, opening.center, 0.10, 0.08, doorWidth + 0.08);
+        box(darkGreen, x, grilleTop + 0.04, opening.center, 0.15, 0.08, doorWidth);
         // 亮窗只由细框分格，不在可通行的 0.94m 门洞内放实心门板。
         const grilleMidY = (doorTop + grilleTop) * 0.5;
         for (const edge of [-1, 1]) box(steel, x + corridorDir * 0.035, grilleMidY,
           opening.center + edge * (doorHalf - 0.025), 0.045, grilleTop - doorTop, 0.035, false);
         for (const y of [doorTop + 0.03, grilleMidY, grilleTop - 0.03]) {
-          box(steel, x + corridorDir * 0.035, y, opening.center, 0.045, 0.035, doorWidth - 0.06, false);
+          box(steel, x + corridorDir * 0.035, y, opening.center, 0.045, 0.035, doorWidth - 0.085, false);
         }
-        for (let z = opening.center - 0.27; z <= opening.center + 0.271; z += 0.18) {
-          box(steel, x + corridorDir * 0.035, grilleMidY, z, 0.045, grilleTop - doorTop - 0.06, 0.035, false);
+        const yaw = corridorDir * Math.PI / 2;
+        addNoticeFace(interior, grille, x, grilleMidY, opening.center, doorWidth - 0.09, grilleTop - doorTop - 0.08, yaw);
+        if (roomSide === 'west') {
+          addNoticeFace(interior, motto, x + 0.085, floorY + 3.13, opening.center, 0.94, 0.22, yaw);
+          for (const side of [-1, 1]) addNoticeFace(interior, couplets[(side + 1) / 2],
+            x + 0.085, floorY + 1.20, opening.center + side * 0.61, 0.15, 1.82, yaw);
         }
         // 每间教室的前后两扇门均向室内开足 90°，门宽直接沿 X 布置。
         const doorLeafWidth = doorWidth - 0.10;
@@ -1713,121 +1733,147 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       } else {
         const sillY = floorY + 1.50;
         const headY = floorY + 2.78;
-        wallX(x, opening.z0, opening.z1, floorY, sillY, wall, true);
-        wallX(x, opening.z0, opening.z1, headY, ceilingY, wall, true);
-        const pane = box(glass, x + corridorDir * 0.012, (sillY + headY) * 0.5, opening.center,
+        // 西排矮柜嵌入窗台，柜门朝走廊，通道一侧不突出墙面。
+        const sillX = roomSide === 'west' ? x - 0.36 : x;
+        wallX(sillX, opening.z0, opening.z1, floorY, sillY);
+        if (roomSide === 'west') {
+          collider(x - 0.30, x + 0.07, opening.z0, opening.z1);
+          box(mint, x - 0.12, floorY + 0.53, gapCenter, 0.33, 1.04, windowWidth);
+          box(wall, x - 0.11, floorY + 1.275, gapCenter, 0.36, 0.45, windowWidth);
+          for (let i = 0; i < 8; i++) {
+            const z = windowZ0 + (i + 0.5) * windowWidth / 8;
+            box(mintDark, x + 0.055, floorY + 0.52, z, 0.018, 0.97, windowWidth / 8 - 0.02);
+            box(steel, x + 0.075, floorY + 0.78, z, 0.02, 0.035, 0.12);
+          }
+          const binZ = windowZ0 - 0.29;
+          box(doorWood, x + 0.27, floorY + 0.32, binZ, 0.36, 0.64, 0.36);
+          box(doorWood, x + 0.27, floorY + 0.68, binZ, 0.39, 0.08, 0.39);
+          collider(x + 0.08, x + 0.46, binZ - 0.19, binZ + 0.19);
+        }
+        wallX(x, opening.z0, opening.z1, headY, ceilingY, wall, false);
+        box(glass, x + corridorDir * 0.012, (sillY + headY) * 0.5, opening.center,
           0.035, headY - sillY - 0.10, opening.z1 - opening.z0 - 0.10, false);
-        pane.material = glass;
         for (const edge of [-1, 1]) box(steel, x + corridorDir * 0.04, (sillY + headY) * 0.5,
           opening.center + edge * (windowHalf - 0.03), 0.055, headY - sillY, 0.055, false);
         for (const y of [sillY + 0.03, headY - 0.03]) {
-          box(steel, x + corridorDir * 0.04, y, opening.center, 0.055, 0.055, opening.z1 - opening.z0, false);
+          box(steel, x + corridorDir * 0.04, y, opening.center, 0.055, 0.055, windowWidth - 0.115, false);
         }
         box(steel, x + corridorDir * 0.04, (sillY + headY) * 0.5, opening.center,
-          0.055, headY - sillY - 0.04, 0.045, false);
+          0.055, headY - sillY - 0.115, 0.045, false);
       }
       cursor = opening.z1;
     }
     if (z1 > cursor + 0.04) wallX(x, cursor, z1, floorY, ceilingY, wall, true);
 
-    // 双面厚框班牌从门间墙体挑入走廊 0.42m，两侧贴图分别镜像预处理，读字不反向。
-    const boardX = x + corridorDir * 0.21;
+    // 班牌两面共享正常 UV，朝向相反，不再二次镜像。
+    const boardX = x + corridorDir * 0.28;
     const boardY = floorY + 2.34;
-    box(black, boardX, boardY, gapCenter, 0.42, 0.42, 0.12, false);
-    const faceTex = makeClassTexture(label, false);
-    const backTex = makeClassTexture(label, true);
-    const faceMat = makeMat({ map: faceTex, roughness: 0.62 });
-    const backMat = makeMat({ map: backTex, roughness: 0.62 });
-    faceMat.userData._noUvCheck = backMat.userData._noUvCheck = true;
-    addNoticeFace(interior, faceMat, boardX, boardY, gapCenter + 0.066, 0.34, 0.34, 0);
-    addNoticeFace(interior, backMat, boardX, boardY, gapCenter - 0.066, 0.34, 0.34, Math.PI);
-
-    // 矮柜贴在教室侧窗下，柜体不伸进 3.2m 南北走廊通道。
-    const cabinetX = x + roomDir * 0.17;
-    box(mint, cabinetX, floorY + 0.38, gapCenter, 0.32, 0.72, Math.min(0.82, windowWidth + 0.08), false);
-    box(mintDark, cabinetX + roomDir * 0.17, floorY + 0.38, gapCenter,
-      0.035, 0.66, Math.min(0.68, windowWidth - 0.06), false);
+    const boardZ = windowZ1 + 0.07;
+    box(black, boardX, boardY, boardZ, 0.42, 0.42, 0.10);
+    const faceMat = makeMat({ map: makeClassTexture(label), roughness: 0.62 });
+    faceMat.userData._noUvCheck = true;
+    addNoticeFace(interior, faceMat, boardX, boardY, boardZ + 0.058, 0.38, 0.34, 0);
+    addNoticeFace(interior, faceMat, boardX, boardY, boardZ - 0.058, 0.38, 0.34, Math.PI);
   };
 
+  // 两排均按南至北列出；相邻教室共用隔墙。
   const westRooms = [
-    ['高一(7)班', -24.2, -16.0], ['高一(1)班', -16.0, -7.7],
-    ['高一(2)班', -7.7, 0.6], ['高一(3)班', 0.6, 8.5], ['高一(4)班', 8.5, 16.4],
+    ['高一(7)班', 4.6, 12.6], ['高一(1)班', -3.4, 4.6], ['高一(2)班', -11.4, -3.4],
+    ['高一(3)班', -19.4, -11.4], ['高一(4)班', -27.3, -19.4],
   ];
-  westRooms.forEach(([label, z0, z1], i) => classroomFacade({ x: -62.0, z0, z1, label, index: i, roomSide: 'west' }));
   const eastRooms = [
-    ['高一(5)班', -13.4, -9.9], ['高一(6)班', -9.9, -6.4], ['高一(8)班', 9.4, 16.4],
+    ['高一(5)班', -15.3, -12.2], ['高一(6)班', -18.4, -15.3], ['高一(8)班', -27.5, -24.2],
   ];
-  eastRooms.forEach(([label, z0, z1], i) => classroomFacade({ x: -58.8, z0, z1, label, index: i + 4, roomSide: 'east' }));
+  const westX = t.rooms.west.maxX, eastX = t.rooms.east.minX;
+  wallX(westX, t.rooms.east.minZ, t.rooms.west.minZ);
+  const eastX0 = eastX + 0.07, eastX1 = -48.75;
+  const blackboard = makeMat({ color: 0x263e39, roughness: 0.75 });
+  for (const [roomSide, x, rooms] of [['west', westX, westRooms], ['east', eastX, eastRooms]]) {
+    for (const [label, z0, z1] of rooms) {
+      classroomFacade({ x, z0, z1, label, roomSide });
+      const west = roomSide === 'west';
+      wallZ(z1, west ? -69.23 : eastX0, west ? westX - 0.07 : eastX1);
+      box(blackboard, west ? -65.6 : -53.8, floorY + 1.90, z1 - 0.10, 2.35, 1.42, 0.05);
+    }
+  }
 
-  // 女厕独立开门与隐私隔断，不复用教室门窗、班牌和储物柜。
-  const restroomX = -62.0, restroomZ0 = -27.3, restroomZ1 = -24.2, restroomDoor = -25.75, restroomHalf = 0.48;
-  wallX(restroomX, restroomZ0, restroomDoor - restroomHalf, floorY, ceilingY, wall, true);
-  wallX(restroomX, restroomDoor + restroomHalf, restroomZ1, floorY, ceilingY, wall, true);
-  wallX(restroomX, restroomDoor - restroomHalf, restroomDoor + restroomHalf, floorY + 2.30, ceilingY, wall, false);
-  for (const edge of [-1, 1]) box(darkGreen, restroomX + 0.05, floorY + 1.15,
-    restroomDoor + edge * restroomHalf, 0.10, 2.30, 0.07);
-  const toiletLeaf = box(darkGreen, restroomX + 0.30, floorY + 1.12, restroomDoor - 0.18,
-    0.055, 2.14, 0.84, false);
-  toiletLeaf.rotation.y = -Math.PI * 75 / 180;
-  const womenSign = makeSign('女', 0.42, 0.42);
-  addNoticeFace(interior, womenSign.mat, restroomX + 0.10, floorY + 2.62, restroomDoor,
-    womenSign.w, womenSign.h, Math.PI / 2);
-  wallZ(-26.75, -68.9, -66.7, floorY, floorY + 2.20, wall, true);
+  // 独立卫生间：门扇贴室内侧，遮挡墙在入口后方，留出侧向绕行空间。
+  const restroom = (label, x, z0, z1, dir) => {
+    const z = (z0 + z1) / 2, half = 0.48;
+    wallX(x, z0, z - half);
+    wallX(x, z + half, z1);
+    wallX(x, z - half, z + half, floorY + 2.30, ceilingY, wall, false);
+    for (const edge of [-1, 1]) box(darkGreen, x + dir * 0.05, floorY + 1.16,
+      z + edge * half, 0.10, 2.28, 0.07);
+    box(darkGreen, x - dir * 0.45, floorY + 1.12, z - half + 0.035, 0.84, 2.14, 0.055);
+    addNoticeFace(interior, redSign(label), x + dir * 0.10, floorY + 2.62, z, 0.42, 0.42, dir * Math.PI / 2);
+    // 男厕净深较小，隔断靠北收口，在南端留出 0.83m 绕行净宽。
+    wallX(x - dir * 1.60, z0 + 0.07, z + 0.10, floorY, floorY + 2.20);
+  };
+  restroom('女', westX, 12.6, 16.4, 1);
+  restroom('男', eastX, -24.2, -22.2, -1);
+  wallZ(-22.2, eastX0, eastX1);
+  wallZ(-18.4, eastX0, eastX1);
 
-  for (const z of [-24.2, -16.0, -7.7, 0.6, 8.5]) wallZ(z, -69.18, -62.08);
-
-  // 东排按单一不重叠分区布置；中楼梯北侧开口接区域①，南侧直接敞向区域②。
-  const eastX0 = -58.72, eastX1 = -48.70;
+  // 办公室北面开门，西侧与走廊分隔，后区保留内部通道。
+  const officeZ = -1.6;
+  wallX(eastX, officeZ, 16.4);
+  wallZ(6.5, eastX0, -53.0);
+  wallZ(6.5, -51.6, eastX1);
   // 西段整面留给荣誉榜，东侧两窗对准矮桶和绿植，避开立管和书柜。
   const officeDoorX = -54.0, officeDoorHalf = 0.95;
   const officeWindows = [[-52.30, -51.53], [-51.45, -50.70]];
-  wallZ(-24.2, eastX0, officeDoorX - officeDoorHalf);
+  wallZ(officeZ, eastX0, officeDoorX - officeDoorHalf);
   let officeCursor = officeDoorX + officeDoorHalf;
   for (const [x0, x1] of officeWindows) {
-    wallZ(-24.2, officeCursor, x0);
-    wallZ(-24.2, x0, x1, floorY, floorY + 1.18);
-    wallZ(-24.2, x0, x1, floorY + 2.48, ceilingY, wall, false);
+    wallZ(officeZ, officeCursor, x0);
+    wallZ(officeZ, x0, x1, floorY, floorY + 1.18);
+    wallZ(officeZ, x0, x1, floorY + 2.48, ceilingY, wall, false);
     officeCursor = x1;
   }
-  wallZ(-24.2, officeCursor, eastX1);
-  wallZ(-24.2, officeDoorX - officeDoorHalf, officeDoorX + officeDoorHalf,
+  wallZ(officeZ, officeCursor, eastX1);
+  wallZ(officeZ, officeDoorX - officeDoorHalf, officeDoorX + officeDoorHalf,
     floorY + 2.42, ceilingY, wall, false);
   for (const [x0, x1] of officeWindows) {
-    box(glass, (x0 + x1) * 0.5, floorY + 1.82, -24.2, x1 - x0 - 0.10, 1.16, 0.035, false);
-    box(steel, (x0 + x1) * 0.5, floorY + 1.82, -24.16, 0.045, 1.16, 0.045, false);
-    for (const y of [floorY + 1.24, floorY + 2.40]) box(steel, (x0 + x1) * 0.5, y, -24.16,
+    box(glass, (x0 + x1) * 0.5, floorY + 1.82, officeZ, x1 - x0 - 0.10, 1.16, 0.035, false);
+    box(steel, (x0 + x1) * 0.5, floorY + 1.82, officeZ - 0.04, 0.045, 1.115, 0.045, false);
+    for (const y of [floorY + 1.24, floorY + 2.40]) box(steel, (x0 + x1) * 0.5, y, officeZ - 0.04,
       x1 - x0, 0.045, 0.045, false);
   }
-  for (const edge of [-1, 1]) box(darkGreen, officeDoorX + edge * officeDoorHalf, floorY + 1.14,
-    -24.16, 0.08, 2.28, 0.08);
-  box(darkGreen, officeDoorX, floorY + 2.44, -24.16, 1.98, 0.08, 0.08);
+  for (const edge of [-1, 1]) box(darkGreen, officeDoorX + edge * officeDoorHalf, floorY + 1.21,
+    officeZ - 0.04, 0.08, 2.38, 0.08);
+  box(darkGreen, officeDoorX, floorY + 2.44, officeZ - 0.04, 1.98, 0.08, 0.08);
   for (const side of [-1, 1]) {
     const doorLeafWidth = officeDoorHalf - 0.04;
     const hingeX = officeDoorX + side * (officeDoorHalf - 0.04);
-    box(doorWood, hingeX, floorY + 1.12, -24.20 - doorLeafWidth * 0.5, 0.06, 2.16, doorLeafWidth);
+    box(doorWood, hingeX, floorY + 1.12, officeZ + doorLeafWidth * 0.5, 0.06, 2.16, doorLeafWidth);
   }
-  // 区域①与②的内隔墙，区域②的大门洞和区域③的穿楼口均不生成封堵玻璃。
-  wallZ(-19.6, eastX0, -56.35);
-  wallZ(-19.6, -52.65, eastX1);
-  for (const z of [-13.4, -9.9, -6.4, 5.2, 9.4]) wallZ(z, eastX0, eastX1);
-  // 楼梯间西侧背墙，位置在 corridor 东边界之外，不侵入南北贯通通道。
+  // 中楼梯南墙封闭，北墙仅在首跑位置开口。三个过厅的西侧均不设墙。
+  const middle = t.middleStair;
+  const [middleFlight] = TEACHING_FLIGHTS;
+  wallX(eastX, middle.minZ, middle.maxZ);
+  wallX(middle.maxX, middle.minZ, middle.maxZ);
+  wallZ(middle.maxZ, eastX0, middle.maxX - 0.07);
+  wallZ(middle.minZ, eastX0, middleFlight.minX);
+  wallZ(middle.minZ, middleFlight.maxX, middle.maxX - 0.07);
 
-  const doorRanges = [[-23.6, -22.2], [-21.2, -19.8]];
-  const openRanges = [...doorRanges.map(([z0, z1]) => ({ z0, z1, kind: 'door' })),
-    { z0: -16.6, z1: -13.6, kind: 'open' }, { z0: -6.4, z1: -2.2, kind: 'open' }];
-  const eastWindows = [
-    { z0: -12.95, z1: -10.35 }, { z0: -9.55, z1: -6.85 },
-  ];
-  const eastOpenings = [...openRanges, ...eastWindows.map((window) => ({ ...window, kind: 'window' }))]
-    .sort((a, b) => a.z0 - b.z0);
-  let eastCursor = -27.5;
+  const eastOpenings = [
+    { z0: -21.6, z1: -20.5, kind: 'door' }, { z0: -20.1, z1: -19.0, kind: 'door' },
+    ...eastRooms.slice(0, 2).map(([, z0, z1]) => ({ z0: z0 + 0.28, z1: z1 - 0.28, kind: 'window' })),
+    { z0: -12.0, z1: -9.0, kind: 'main' },
+    { z0: landing.minZ, z1: landing.maxZ, kind: 'open' },
+  ].sort((a, b) => a.z0 - b.z0);
+  let eastCursor = t.rooms.east.minZ;
   for (const opening of eastOpenings) {
     if (opening.z0 > eastCursor + 0.04) wallX(-48.68, eastCursor, opening.z0, floorY, ceilingY, wall, true);
-    if (opening.kind === 'door') {
-      const lintelBottom = floorY + 2.55;
+    if (opening.kind === 'main') {
+      // 金字直接落在门洞上方的白墙，不另加标牌底板。
+      wallX(-48.68, opening.z0, opening.z1, floorY + 2.38, ceilingY, wall, false);
+    } else if (opening.kind === 'door') {
+      const lintelBottom = floorY + 2.60;
       wallX(-48.68, opening.z0, opening.z1, lintelBottom, ceilingY, wall, false);
-      for (const edge of [opening.z0, opening.z1]) {
-        box(wall, -48.60, floorY + 1.30, edge, 0.16, 2.60, 0.09);
+      for (const edge of [opening.z0 - 0.045, opening.z1 + 0.045]) {
+        box(wall, -48.56, floorY + 1.30, edge, 0.10, 2.60, 0.09);
       }
       box(wall, -48.60, floorY + 2.55, (opening.z0 + opening.z1) * 0.5, 0.16, 0.10, opening.z1 - opening.z0, false);
     } else if (opening.kind === 'window') {
@@ -1840,13 +1886,13 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       for (const edge of [-1, 1]) box(wall, -48.59, (sillY + headY) * 0.5,
         (opening.z0 + opening.z1) * 0.5 + edge * (paneW * 0.5), 0.08, headY - sillY, 0.08, false);
       for (const y of [sillY + 0.02, headY - 0.02]) box(wall, -48.59, y,
-        (opening.z0 + opening.z1) * 0.5, 0.08, 0.06, paneW + 0.08, false);
+        (opening.z0 + opening.z1) * 0.5, 0.08, 0.06, paneW - 0.08, false);
     }
     eastCursor = opening.z1;
   }
   if (eastCursor < 16.4) wallX(-48.68, eastCursor, 16.4, floorY, ceilingY, wall, true);
 
-  const addApproachFlight = (name, outerX, innerX, z0, z1, count, mat = granite) => {
+  const addApproachFlight = (name, { outerX, innerX, minZ: z0, maxZ: z1, steps: count }) => {
     const span = outerX - innerX;
     const run = span / count;
     const rise = floorY - t.groundY;
@@ -1866,7 +1912,7 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     profile.closePath();
     const geometry = new THREE.ExtrudeGeometry(profile, { depth: z1 - z0, bevelEnabled: false });
     geometry.translate(0, 0, -(z1 - z0) * 0.5);
-    const mesh = new THREE.Mesh(geometry, mat);
+    const mesh = new THREE.Mesh(geometry, granite);
     mesh.name = name;
     mesh.rotation.y = Math.PI;
     mesh.position.set(outerX, t.groundY, (z0 + z1) * 0.5);
@@ -1874,8 +1920,8 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     mesh.receiveShadow = true;
     grp.add(mesh);
   };
-  addApproachFlight('Teaching_EastNineSteps', -45.50, -48.60, -18.20, -6.80, 9);
-  addApproachFlight('Teaching_PavilionTransitionSteps', -47.90, -48.60, -25.50, -18.50, 3);
+  addApproachFlight('Teaching_EastNineSteps', t.eastGrandSteps);
+  addApproachFlight('Teaching_PavilionTransitionSteps', t.pavilionTransition);
 
   // 南北贯通走廊保持整段净空；线槽与风扇灯只占顶部。
   box(steel, -60.40, ceilingY - 0.28, -5.35, 0.12, 0.12, 41.0, false);
@@ -1894,7 +1940,7 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
   });
   const workBoardMat = makeMat({ map: workBoardTex, roughness: 0.64 });
   workBoardMat.userData._noUvCheck = true;
-  addNoticeFace(interior, workBoardMat, -58.89, floorY + 1.84, -18.30, 2.55, 0.96, -Math.PI / 2);
+  addNoticeFace(interior, workBoardMat, -58.89, floorY + 1.84, -7.7, 2.04, 0.96, -Math.PI / 2);
 
   const wallLabel = (label, x, y, z, w, h, yaw = 0) => {
     addNoticeFace(interior, makePlaque(label), x, y, z, w, h, yaw);
@@ -1922,9 +1968,9 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
   };
 
   // 区域①西段实墙：榜框与查询机并排，灭火器在榜下。
-  wallLabel('点燃梦想', -57.32, floorY + 2.66, -24.115, 1.76, 0.44);
-  box(red, -57.32, floorY + 1.68, -24.10, 2.04, 1.32, 0.06);
-  illustratedFace(-57.32, 1.68, -24.065, 2, 1.28, (ctx, w, h) => {
+  wallLabel('点燃梦想', -57.32, floorY + 2.66, -1.75, 1.76, 0.44, Math.PI);
+  box(red, -57.32, floorY + 1.68, -1.71, 2.04, 1.32, 0.06);
+  illustratedFace(-57.32, 1.68, -1.755, 2, 1.28, (ctx, w, h) => {
     ctx.fillStyle = '#a62128'; ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#f4c770'; ctx.lineWidth = 4; ctx.strokeRect(6, 6, w - 12, h - 12);
     print(ctx, '荣誉榜 / 学习之星', w / 2, 48, 42, '#ffdf85');
@@ -1940,27 +1986,41 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       print(ctx, '★', x, y + 36, 19, '#ffdd83');
     }
     print(ctx, '勤学善思  ·  追逐梦想', w / 2, 376, 26, '#fff0c3');
-  });
+  }, Math.PI);
   for (const x of [-58.06, -57.79]) {
-    cylinder(red, x, 0.32, -23.96, 0.098, 0.64);
-    cylinder(steel, x, 0.68, -23.96, 0.045, 0.08);
-    box(black, x + 0.03, floorY + 0.735, -23.96, 0.17, 0.03, 0.055);
-    box(wall, x, floorY + 0.36, -23.86, 0.11, 0.18, 0.012);
+    cylinder(red, x, 0.32, -1.84, 0.098, 0.64);
+    cylinder(steel, x, 0.68, -1.84, 0.045, 0.08);
+    box(black, x + 0.03, floorY + 0.735, -1.84, 0.17, 0.03, 0.055);
+    box(wall, x, floorY + 0.36, -1.947, 0.11, 0.18, 0.012);
   }
 
-  // 区域②北墙展板和透明蓝白展示窗，统一朝南 (+Z)。
-  wallLabel('妙笔生花  翰墨含香', -55.8, floorY + 2.40, -16.81, 3.10, 0.46, 0);
-  box(wall, -52.0, floorY + 2.08, -16.77, 2.30, 1.50, 0.10, false);
-  box(blue, -52.0, floorY + 2.08, -16.70, 2.12, 1.32, 0.06, false);
-  box(glass, -52.0, floorY + 2.08, -16.655, 1.94, 1.14, 0.025, false);
-  box(wall, -52.0, floorY + 2.08, -16.635, 0.06, 1.12, 0.035, false);
-  box(mint, -55.0, floorY + 0.62, -16.55, 2.20, 0.94, 0.42, false);
+  const hydrant = (x, z) => {
+    box(red, x, floorY + 1.19, z, 0.66, 0.92, 0.20);
+    addNoticeFace(interior, redSign('消火栓'), x, floorY + 1.19, z + 0.11, 0.52, 0.18, 0);
+  };
+  // 区域①东北柱与消防箱收在六级台阶北边线之外。
+  box(wall, -49.52, floorY + t.clearH / 2, -6.79, 1.16, t.clearH, 0.34);
+  collider(-50.10, -48.94, -6.96, -6.62);
+  addNoticeFace(interior, redSign('奉献友爱互助进步', true), -49.15, floorY + 1.67, -6.605, 0.26, 2.10, 0);
+  hydrant(-49.72, -6.52);
 
-  // 区域③南墙朝北，四幅竖画与最东侧透明展柜错开。
+  // 区域②南墙向北，两组展品分列楼梯入口两侧。
+  wallLabel('妙笔生花  翰墨含香', -56.94, floorY + 2.40, -8.90, 3.10, 0.46, Math.PI);
+  box(wall, -52.0, floorY + 2.08, -8.93, 2.30, 1.50, 0.10);
+  box(blue, -52.0, floorY + 2.08, -9.02, 2.12, 1.32, 0.06);
+  box(glass, -52.0, floorY + 2.08, -9.07, 1.94, 1.14, 0.025);
+  box(wall, -52.0, floorY + 2.08, -9.105, 0.06, 1.12, 0.035);
+  box(mint, -56.94, floorY + 0.48, -9.10, 2.80, 0.94, 0.42);
+  for (const y of [0.40, 1.20]) box(mint, -55.0, floorY + y, -11.90, 6.80, 0.78, 0.42);
+  hydrant(-50.60, -12.02);
+  collider(-58.34, -55.54, -9.31, -8.88);
+  collider(-58.40, -51.60, -12.13, -11.69);
+
+  // 区域③北墙朝南，水墨画布沿用原始像素与笔触，画框、柜体避开北梯。
   const inkFont = 'KaiTi, STKaiti, "Noto Serif SC", serif';
   const inkPanel = (x, y, width, height, label, portrait = -1) => {
-    box(darkGreen, x, floorY + y, 5.10, width + 0.04, height + 0.04, 0.06);
-    illustratedFace(x, y, 5.065, width, height, (ctx, w, h) => {
+    box(darkGreen, x, floorY + y, -22.09, width + 0.04, height + 0.04, 0.06);
+    illustratedFace(x, y, -22.045, width, height, (ctx, w, h) => {
       const ink = '#292d28';
       ctx.fillStyle = '#f7efd9'; ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#534638'; ctx.lineWidth = 3; ctx.strokeRect(6, 6, w - 12, h - 12);
@@ -1985,53 +2045,53 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
       ctx.strokeRect(w - 38, h - 43, 23, 28);
       print(ctx, '印', w - 26, h - 28, 18, '#b43327', inkFont);
-    }, Math.PI, portrait >= 0 ? 320 : 300);
+    }, 0, portrait >= 0 ? 320 : 300);
   };
-  inkPanel(-56.4, 2.58, 0.88, 0.88, '思');
-  ['老子', '墨子', '孟子', '孔子'].forEach((name, i) => {
-    inkPanel(-54.84 + i * 1.25, 2.25, 0.80, 1.00, name, i);
+  inkPanel(-58.08, 2.58, 0.88, 0.88, '思');
+  ['孔子', '孟子', '墨子', '老子'].forEach((name, i) => {
+    inkPanel(-57.00 + i * 1.15, 2.25, 0.80, 1.00, name, 3 - i);
   });
-  inkPanel(-56.70, 1.32, 0.42, 0.92, '法');
-  inkPanel(-56.10, 1.32, 0.42, 0.92, '墨');
-  box(mint, -52.6, floorY + 0.55, 4.91, 3.80, 0.84, 0.42, false);
-  box(steel, -49.9, floorY + 1.56, 4.94, 1.20, 1.62, 0.12, false);
-  box(glass, -49.9, floorY + 1.56, 4.865, 1.05, 1.42, 0.025, false);
-  for (let i = 0; i < 3; i++) box(wall, -49.9, floorY + 1.02 + i * 0.42, 4.84, 1.04, 0.035, 0.06, false);
+  inkPanel(-57.80, 1.32, 0.42, 0.92, '法');
+  inkPanel(-58.36, 1.32, 0.42, 0.92, '墨');
+  box(mint, -55.28, floorY + 0.55, -21.90, 4.32, 0.84, 0.42, false);
+  box(steel, -49.9, floorY + 1.56, -22.06, 1.20, 1.62, 0.12, false);
+  box(glass, -49.9, floorY + 1.56, -21.98, 1.05, 1.42, 0.025, false);
+  for (let i = 0; i < 3; i++) box(wall, -49.9, floorY + 1.02 + i * 0.42, -21.93, 1.04, 0.035, 0.06, false);
 
-  // 北墙档案柜从门外可见，柜体与把手均留在室内。
-  wallLabel('办公室', officeDoorX, floorY + 2.78, -24.115, 1.30, 0.40);
+  // 办公室内档案柜从门外可见，柜体与把手均留在室内。
+  wallLabel('办公室', officeDoorX, floorY + 2.78, -1.75, 1.30, 0.40, Math.PI);
   for (let i = -2; i <= 2; i++) {
     const x = officeDoorX + i * 0.94;
-    box(granite, x, floorY + 1.01, -26.80, 0.92, 2.02, 0.54);
+    box(granite, x, floorY + 1.01, 1.20, 0.92, 2.02, 0.54);
     for (const side of [-1, 1]) {
-      box(wall, x + side * 0.22, floorY + 1.04, -26.51, 0.42, 1.88, 0.04);
-      box(steel, x + side * 0.06, floorY + 1.04, -26.47, 0.035, 0.19, 0.04);
-      box(granite, x + side * 0.22, floorY + 1.77, -26.48, 0.19, 0.075, 0.02);
+      box(wall, x + side * 0.22, floorY + 1.04, 0.91, 0.42, 1.88, 0.04);
+      box(steel, x + side * 0.06, floorY + 1.04, 0.87, 0.035, 0.19, 0.04);
+      box(granite, x + side * 0.22, floorY + 1.77, 0.88, 0.19, 0.075, 0.02);
     }
   }
 
   // 西柱角的电话和斜插书报架，均朝向区域①。
   const phoneX = -58.65;
-  box(doorWood, phoneX, floorY + 1.58, -24.00, 0.36, 0.64, 0.26);
-  box(black, phoneX - 0.11, floorY + 1.56, -23.84, 0.055, 0.32, 0.06);
-  for (const y of [1.40, 1.72]) box(black, phoneX - 0.11, floorY + y, -23.82, 0.09, 0.075, 0.09);
-  illustratedFace(phoneX + 0.05, 1.58, -23.865, 0.22, 0.46, (ctx, w, h) => {
+  box(doorWood, phoneX, floorY + 1.58, -1.80, 0.36, 0.64, 0.26);
+  box(black, phoneX - 0.11, floorY + 1.56, -1.96, 0.055, 0.32, 0.06);
+  for (const y of [1.40, 1.72]) box(black, phoneX - 0.11, floorY + y, -1.98, 0.09, 0.075, 0.09);
+  illustratedFace(phoneX + 0.05, 1.58, -1.945, 0.22, 0.46, (ctx, w, h) => {
     ctx.fillStyle = '#287c58'; ctx.fillRect(0, 0, w, h);
     print(ctx, '公用电话', w / 2, 20, 15, '#ffffff');
     ctx.fillStyle = '#cadacc'; ctx.fillRect(8, 40, w - 16, 24);
     for (let i = 0; i < 12; i++) ctx.fillRect(11 + i % 3 * 18, 77 + Math.floor(i / 3) * 15, 12, 9);
-  });
-  box(black, phoneX, floorY + 0.54, -24.075, 0.38, 1.08, 0.10);
+  }, Math.PI);
+  box(black, phoneX, floorY + 0.54, -1.73, 0.38, 1.08, 0.10);
   for (const y of [0.20, 0.49, 0.78]) {
-    box(black, phoneX, floorY + y, -23.94, 0.40, 0.16, 0.19).rotation.x = -0.32;
-    box(wall, phoneX, floorY + y + 0.10, -23.96, 0.32, 0.18, 0.045).rotation.x = -0.32;
+    box(black, phoneX, floorY + y, -1.87, 0.40, 0.16, 0.19).rotation.x = 0.32;
+    box(wall, phoneX, floorY + y + 0.10, -1.85, 0.32, 0.18, 0.045).rotation.x = 0.32;
   }
 
   const kioskX = -55.84;
-  box(steel, kioskX, floorY + 0.045, -23.88, 0.62, 0.09, 0.42);
-  box(wall, kioskX, floorY + 0.43, -23.88, 0.34, 0.68, 0.17);
-  box(black, kioskX, floorY + 1.34, -23.88, 0.58, 1.14, 0.14);
-  illustratedFace(kioskX, 1.34, -23.805, 0.52, 1.06, (ctx, w, h) => {
+  box(steel, kioskX, floorY + 0.045, -1.90, 0.62, 0.09, 0.42);
+  box(wall, kioskX, floorY + 0.43, -1.90, 0.34, 0.68, 0.17);
+  box(black, kioskX, floorY + 1.34, -1.90, 0.58, 1.14, 0.14);
+  illustratedFace(kioskX, 1.34, -1.985, 0.52, 1.06, (ctx, w, h) => {
     ctx.fillStyle = '#e4f6fa'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#1267a3'; ctx.fillRect(0, 0, w, 94);
     print(ctx, '社区e站', w / 2, 42, 34, '#ffffff');
@@ -2041,17 +2101,17 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
       ctx.fillRect(14, 118 + i * 64, w - 28, 48);
       print(ctx, title, w / 2, 142 + i * 64, 21, '#ffffff');
     }
-  });
+  }, Math.PI);
 
   // 门东侧从西向东：消防立管、分类桶、白盆绿植、书柜、易拉宝。
-  const propZ = -23.85;
-  cylinder(red, -52.48, t.clearH / 2, -24.00, 0.055, t.clearH);
-  box(red, -52.48, floorY + 1.13, -23.93, 0.19, 0.12, 0.14);
+  const propZ = -1.87;
+  cylinder(red, -52.48, t.clearH / 2, -1.80, 0.055, t.clearH);
+  box(red, -52.48, floorY + 1.13, -1.87, 0.19, 0.12, 0.14);
   for (const [x, mat, label] of [[-52.08, doorWood, '厨余垃圾'], [-51.66, blue, '可回收物']]) {
     box(mat, x, floorY + 0.34, propZ, 0.34, 0.68, 0.36);
     box(mat, x, floorY + 0.72, propZ, 0.38, 0.08, 0.40);
-    box(black, x, floorY + 0.57, propZ + 0.185, 0.23, 0.075, 0.012);
-    addNoticeFace(interior, makePlaque(label, '#ffffff'), x, floorY + 0.37, propZ + 0.19, 0.32, 0.08);
+    box(black, x, floorY + 0.57, propZ - 0.185, 0.23, 0.075, 0.012);
+    addNoticeFace(interior, makePlaque(label, '#ffffff'), x, floorY + 0.37, propZ - 0.19, 0.32, 0.08, Math.PI);
   }
   const plantMat = makeMat({ color: 0x478357, roughness: 0.86 });
   const foliage = new THREE.SphereGeometry(0.11, 8, 6);
@@ -2079,7 +2139,7 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
   box(wall, bookX, floorY + 0.23, propZ, 0.70, 0.46, 0.28);
   bookcase.position.set(bookX, floorY + 1.08, propZ);
   interior.add(bookcase);
-  illustratedFace(bookX, 1.08, propZ + 0.145, 0.70, 1.14, (ctx, w, h) => {
+  illustratedFace(bookX, 1.08, propZ - 0.15, 0.70, 1.14, (ctx, w, h) => {
     ctx.fillStyle = '#fcfaf3'; ctx.fillRect(0, 0, w, h);
     print(ctx, '诺图智能书柜 24H', w / 2, 24, 23, '#1f609f');
     const colors = ['#edb54c', '#cf5040', '#54a37e', '#638acb', '#efe1b8', '#a26980'];
@@ -2093,11 +2153,11 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
         ctx.fillStyle = '#fff6d5'; ctx.fillRect(17 + i * 15, top + 78 - height, 9, 4);
       }
     }
-  });
+  }, Math.PI);
   const rollX = -49.50;
   box(steel, rollX, floorY + 0.05, propZ, 0.56, 0.10, 0.28);
   box(wall, rollX, floorY + 1.00, propZ, 0.52, 1.80, 0.04);
-  illustratedFace(rollX, 1.00, propZ + 0.025, 0.52, 1.80, (ctx, w, h) => {
+  illustratedFace(rollX, 1.00, propZ - 0.03, 0.52, 1.80, (ctx, w, h) => {
     ctx.fillStyle = '#fffdf9'; ctx.fillRect(0, 0, w, h);
     print(ctx, '关爱健康', w / 2, 64, 32, '#ba2434');
     ctx.lineWidth = 22; ctx.strokeStyle = '#cf2437';
@@ -2105,35 +2165,36 @@ function buildTeachingFirstFloor(parent, { addCollider, exteriorGroups = [] } = 
     ctx.bezierCurveTo(196, 106, -28, 106, 138, 348); ctx.stroke();
     print(ctx, '传递爱心', w / 2, 420, 26, '#ba2434');
     ctx.fillStyle = '#cf2437'; ctx.fillRect(0, h - 24, w, 24);
-  });
-  wallLabel('党建展板', -49.88, floorY + 2.38, -24.115, 1.32, 0.33);
+  }, Math.PI);
+  wallLabel('党建展板', -49.88, floorY + 2.38, -1.75, 1.32, 0.33, Math.PI);
 
-  // 教室黑板占位与顶板灯箱。
-  const blackboard = makeMat({ color: 0x263e39, roughness: 0.75 });
-  for (const [label, z0, z1] of westRooms.concat(eastRooms)) {
-    const x = Number(label.match(/\d+/)?.[0]) >= 5 ? -52.0 : -67.8;
-    box(blackboard, x, floorY + 1.90, (z0 + z1) * 0.5, 0.05, 1.42, Math.min(2.35, z1 - z0 - 1.20), false);
-  }
-  const stair = (x, z0, z1, width, rise = 0.78, steps = 7) => {
-    const run = Math.abs(z1 - z0) / steps;
-    const dir = Math.sign(z1 - z0) || 1;
+  // 柜架与展示用品的占地止于门边，办公室通道和六级阶梯口保持净空。
+  collider(-58.85, -58.45, -1.99, -1.68);
+  collider(-58.17, -57.68, -1.95, -1.73);
+  collider(-56.15, -55.53, -2.11, -1.69);
+  collider(-52.58, -49.22, -2.07, -1.68);
+  collider(-56.34, -51.66, 0.89, 1.47);
+  collider(-57.44, -53.12, -22.11, -21.69);
+
+  // 不在楼梯间外追加平台，扶手按首跑斜率连接每个立柱。
+  for (const { minX, maxX, startZ, endZ, rise, steps } of TEACHING_FLIGHTS) {
+    const run = (endZ - startZ) / steps;
+    const x = (minX + maxX) / 2;
     for (let i = 0; i < steps; i++) {
-      const top = floorY + rise * (i + 1) / steps;
-      box(granite, x, top - 0.06, z0 + dir * run * (i + 0.5), width, 0.12, run * 0.96, false);
+      const height = rise * (i + 1) / steps;
+      const z = startZ + run * (i + 0.5);
+      box(granite, x, floorY + height / 2, z, maxX - minX, height, Math.abs(run));
+      for (const railX of [minX + 0.04, maxX - 0.04]) {
+        box(steel, railX, floorY + height + 0.36, z, 0.04, 0.72, 0.04);
+      }
     }
-    box(granite, x, floorY + rise, z1 + dir * 0.45, width + 0.16, 0.12, 0.90, false);
-    for (const edge of [-1, 1]) {
-      const railX = x + edge * (width * 0.5 + 0.06);
-      box(steel, railX, floorY + rise * 0.5 + 0.58, (z0 + z1) * 0.5, 0.045, 0.045, Math.hypot(z1 - z0, rise), false);
-      for (let i = 0; i <= steps; i++) box(steel, railX, floorY + rise * i / steps + 0.30,
-        z0 + dir * run * i, 0.045, 0.60, 0.045, false);
+    for (const railX of [minX + 0.04, maxX - 0.04]) {
+      const rail = box(steel, railX, floorY + 0.72 + rise * (steps + 1) / (2 * steps),
+        (startZ + endZ) / 2, 0.05, 0.05, Math.hypot(endZ - startZ, rise));
+      rail.rotation.x = -Math.atan(rise / (endZ - startZ));
+      collider(railX - 0.025, railX + 0.025, startZ, endZ);
     }
-  };
-  stair(-54.50, -19.60, -17.00, 3.60, 0.82, 7);
-  stair(-50.70, -1.60, 3.60, 3.80, 0.82, 8);
-  const maleSign = makeSign('男', 0.42, 0.42);
-  addNoticeFace(interior, maleSign.mat, -58.62, floorY + 2.50, 7.25, maleSign.w, maleSign.h, -Math.PI / 2);
-  wallX(-54.8, 6.10, 8.55, floorY, floorY + 2.15, wall, true);
+  }
   for (const z of [-25.2, -20.2, -14.8, -8.2, -2.0, 4.8, 12.8]) {
     const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 18), makeMat({ color: 0xfff7dc, emissive: 0xffe6a8, emissiveIntensity: 0.45 }));
     lamp.position.set(-55.5, ceilingY - 0.16, z);
@@ -3598,11 +3659,16 @@ function buildTeachingPavilion(grp, palette, baseY, addCollider) {
     box(wood, cx, 2.87, z, 0.46, 0.12, 0.34);
     box(lamp, cx, 2.79, z, 0.39, 0.10, 0.27);
   }
-  for (const z of [-23.55, -20.45]) {
-    const x = -47.25;
-    for (const dz of [-0.78, 0.78]) box(stone, x, height + 0.185, z + dz, 0.34, 0.43, 0.18);
-    for (const dx of [-0.15, 0, 0.15]) box(cedar, x + dx, height + 0.405, z, 0.12, 0.09, 2.20);
-    addCollider?.(x - 0.21, x + 0.21, z - 1.1, z + 1.1);
+  // 南跨长凳沿南沿横放，避开区域③两个门洞到操场的直行线。
+  for (const [x, z, alongX] of [[-47.25, -23.55, false], [cx, -18.80, true]]) {
+    const benchPart = (mat, along, across, y, length, h, width) => {
+      if (alongX) box(mat, x + along, y, z + across, length, h, width);
+      else box(mat, x + across, y, z + along, width, h, length);
+    };
+    for (const offset of [-0.78, 0.78]) benchPart(stone, offset, 0, height + 0.185, 0.18, 0.43, 0.34);
+    for (const offset of [-0.15, 0, 0.15]) benchPart(cedar, 0, offset, height + 0.405, 2.20, 0.09, 0.12);
+    const dx = alongX ? 1.1 : 0.21, dz = alongX ? 0.21 : 1.1;
+    addCollider?.(x - dx, x + dx, z - dz, z + dz);
   }
 }
 
@@ -3816,8 +3882,8 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   // B. 教学楼东立面（含拐角与大树背后段）1:1 实景纯白立体造型（精准还原小张红圈 1 & 红圈 2 & 红框左侧！）
   //   - 通体纯白平滑外墙面覆盖整个操场侧东立面 (x = -48.46, z = -27.8 .. -7.2)
   //   - 大树背后段 (z = -27.2 .. -19.2): 2–6F 整齐明亮浅青绿教室窗列
-  //   - 南跨 (z = -9.8): 1 层深凹敞开楼梯门洞 + 上方金色「教 学 楼」+ 2–5 层居中单扇方形绿窗
-  //   - 北跨 (z = -14.8): 1 层宽敞开通道门洞 + 2–4 层宽幅带白护栏与防护格栅走廊大洞
+  //   - 南跨：区域②敞口上方透明金字，二层以上保留方形绿窗
+  //   - 北跨：首层教室窗，二层以上保留白护栏与防护格栅
   const whiteSkin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 14.65, 20.6), pureWhiteWallMat);
   whiteSkin.position.set(-48.46, baseY + 12.275, -17.5);
   whiteSkin.receiveShadow = true;
@@ -3838,7 +3904,8 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     }
   }
 
-  // 南跨：1 层楼梯门洞 + 内部斜楼梯 + 2–5 层居中单扇绿窗
+  // 金字独立于北跨栏杆，正对区域②与九级台阶。
+  addNoticeFace(grp, teachingSign, -48.59, 4.43, -10.5, 3.42, 0.76, Math.PI / 2);
   for (let fl = 0; fl < 4; fl++) {
     const wy = baseY + 5.65 + fl * 3.35;
     const swin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.75, 1.55), palette.glassMatte);
@@ -3846,7 +3913,7 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     grp.add(swin);
   }
 
-  // 北跨：1 层宽敞开通道门洞 + 2–4 层宽幅横向防护网走廊大洞（红圈里超醒目的宽格栅窗！）
+  // 北跨：楼上宽幅横向防护网走廊大洞。
   for (let fl = 0; fl < 4; fl++) {
     const cy = baseY + 5.75 + fl * 3.35;
     const cav = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.35, 4.40), darkEntryMat);
@@ -3855,10 +3922,6 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 4.44), pureWhiteWallMat);
     lowerRail.position.set(-48.28, cy - 0.78, -14.8);
     grp.add(cav, lowerRail);
-    if (fl === 0) {
-      addNoticeFace(grp, teachingSign, lowerRail.position.x + 0.098, lowerRail.position.y,
-        lowerRail.position.z, 3.42, 0.76, Math.PI / 2);
-    }
     for (let bar = 0; bar < 3; bar++) {
       const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 4.36), grilleMat);
       hbar.position.set(-48.24, cy - 0.15 + bar * 0.48, -14.8);
