@@ -1,9 +1,5 @@
-/**
- * 三亚市第四中学教学楼 1F 单一真源。
- *
- * 这里仅保存教学楼首层的空间边界、楼地面采样和楼梯标高，几何仍由
- * sanya-sizhong-buildings.js 负责生成，避免教学楼模块与场地模块循环依赖。
- */
+/** 两翼首层与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
+export const floorYs = Object.freeze([1.65, 5.00, 8.35, 11.70, 15.05, 18.40]);
 export const SANYA_TEACHING = Object.freeze({
   minX: -69.5,
   maxX: -44.5,
@@ -11,10 +7,13 @@ export const SANYA_TEACHING = Object.freeze({
   maxZ: 16.9,
   eastWing: Object.freeze({ minX: -69.4, maxX: -48.6, minZ: -27.7, maxZ: 16.9 }),
   northWing: Object.freeze({ minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: -27.7 }),
-  floorY: 1.65,
+  floorYs,
+  floorY: floorYs[0],
   groundY: 0.10,
-  clearH: 3.35,
-  ceilingY: 5.00,
+  clearH: floorYs[1] - floorYs[0],
+  ceilingY: floorYs[1],
+  stairTopY: 20.20,
+  stairSteps: 11,
   eastGrandSteps: Object.freeze({
     innerX: -48.6,
     outerX: -45.5,
@@ -37,8 +36,16 @@ export const SANYA_TEACHING = Object.freeze({
     steps: 3,
   }),
   westLanding: Object.freeze({ outerX: -48.5, minZ: -6.4, maxZ: -2.2 }),
-  middleStair: Object.freeze({ minX: -58.6, maxX: -50.2, minZ: -11.8, maxZ: -9.2 }),
-  northStair: Object.freeze({ minX: -50.5, maxX: -46.0, minZ: -36.2, maxZ: -33.6 }),
+  middleStair: Object.freeze({
+    minX: -58.0, maxX: -48.6, minZ: -11.4, maxZ: -7.6,
+    landingMinX: -57.8, upperX: -56.0, entryX: -51.5, windowZ: -9.8,
+    northRunZ: Object.freeze([-11.1, -9.6]), southRunZ: Object.freeze([-9.5, -8.0]),
+  }),
+  northStair: Object.freeze({
+    minX: -53.5, maxX: -44.5, minZ: -31.8, maxZ: -28.2,
+    landingMinX: -52.8, upperX: -51.0, entryX: -46.5, windowZ: -30.0,
+    northRunZ: Object.freeze([-31.4, -30.0]), southRunZ: Object.freeze([-29.9, -28.6]),
+  }),
   rooms: Object.freeze({
     west: Object.freeze({ minX: -69.2, maxX: -62.0, minZ: -27.3, maxZ: 16.4 }),
     corridor: Object.freeze({ minX: -62.0, maxX: -58.8, minZ: -27.3, maxZ: 16.4 }),
@@ -48,23 +55,24 @@ export const SANYA_TEACHING = Object.freeze({
   }),
 });
 
-// 楼梯间包含平地和通道。只在实体首跑上抬高脚面，北梯东侧和南侧留作双门通道。
-const { middleStair: middle, northStair: north } = SANYA_TEACHING;
-export const TEACHING_FLIGHTS = Object.freeze([
-  Object.freeze({ minX: -55.1, maxX: -53.3, startZ: middle.minZ, endZ: middle.maxZ - 0.08, steps: 7, rise: 0.70 }),
-  Object.freeze({ minX: north.minX, maxX: north.minX + 1.5, startZ: north.minZ, endZ: north.maxZ, steps: 5, rise: 0.70 }),
-]);
+export const TEACHING_STAIRS = Object.freeze([SANYA_TEACHING.middleStair, SANYA_TEACHING.northStair]);
 
-/** 返回教学楼首层所在楼层索引；不在首层净空内返回 -1。 */
+function contains(rect, x, z, marginZ = 0) {
+  return x >= rect.minX && x <= rect.maxX && z >= rect.minZ - marginZ && z <= rect.maxZ + marginZ;
+}
+
+// 井内按最近楼层切换室内索引；其余房间仍只有首层。
 export function teachingFloorAt(x, z, y) {
   const t = SANYA_TEACHING;
-  const inEastWing = x >= t.eastWing.minX && x <= t.eastWing.maxX
-    && z >= t.eastWing.minZ && z <= t.eastWing.maxZ;
-  const inNorthWing = x >= t.northWing.minX && x <= t.northWing.maxX
-    && z >= t.northWing.minZ && z <= t.northWing.maxZ;
-  if (!inEastWing && !inNorthWing) return -1;
-  if (y < t.floorY - 0.38 || y > t.ceilingY + 0.42) return -1;
-  return 0;
+  if (!Number.isFinite(y) || y < t.floorY - 0.38 || y > t.stairTopY) return -1;
+  for (const stair of TEACHING_STAIRS) {
+    if (!contains(stair, x, z, 0.10)) continue;
+    for (let k = 1; k < floorYs.length; k++) {
+      if (y < (floorYs[k - 1] + floorYs[k]) / 2) return k - 1;
+    }
+    return floorYs.length - 1;
+  }
+  return y <= t.ceilingY + 0.42 && (contains(t.eastWing, x, z) || contains(t.northWing, x, z)) ? 0 : -1;
 }
 
 function steppedHeight(x, innerX, outerX, steps) {
@@ -90,12 +98,35 @@ function steppedHeight(x, innerX, outerX, steps) {
   return SANYA_TEACHING.groundY + rise * step;
 }
 
-/**
- * 教学楼 1F、两处东立面大台阶、花架过渡短阶和两处 1F 首跑的连续地面采样。
- * 不属于教学楼的点返回 null，交给 surroundings 的场地采样器处理。
- */
+// 平台有六个候选面，梯段和半平台只有五个。每次用脚下高度选层，双向通用。
+function nearestSurface(refY, progress = null) {
+  const count = progress === null ? floorYs.length : floorYs.length - 1;
+  let bestY, bestDistance = Infinity;
+  for (let k = 0; k < count; k++) {
+    const y = progress === null ? floorYs[k] : floorYs[k] + (floorYs[k + 1] - floorYs[k]) * progress;
+    const distance = Math.abs(refY - y);
+    if (distance < bestDistance) {
+      bestY = y;
+      bestDistance = distance;
+    }
+  }
+  return bestY;
+}
+
+/** 先采样井内，避免东侧室外大台阶在平台边缘把高层玩家拉回首层。 */
 export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
   const t = SANYA_TEACHING;
+  const y = Number.isFinite(refY) ? refY : t.floorY;
+  for (const stair of TEACHING_STAIRS) {
+    if (!contains(stair, wx, wz) || wx < stair.landingMinX) continue;
+    const { entryX, upperX, northRunZ, southRunZ } = stair;
+    if (wx >= entryX) return nearestSurface(y);
+    if (wx <= upperX) return nearestSurface(y, 0.5);
+    const run = entryX - upperX;
+    if (wz >= northRunZ[0] && wz <= northRunZ[1]) return nearestSurface(y, (entryX - wx) / (2 * run));
+    if (wz >= southRunZ[0] && wz <= southRunZ[1]) return nearestSurface(y, 0.5 + (wx - upperX) / (2 * run));
+    return nearestSurface(y);
+  }
   const northEast = t.northEastGrandSteps;
   if (wx >= northEast.innerX - 0.02 && wx <= northEast.outerX + 0.02
     && wz >= northEast.minZ && wz <= northEast.maxZ) {
@@ -117,19 +148,6 @@ export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
   const landing = t.westLanding;
   if (wx >= t.eastWing.maxX && wx <= landing.outerX && wz >= landing.minZ && wz <= landing.maxZ) return t.floorY;
 
-  for (const { minX, maxX, startZ, endZ, steps, rise } of TEACHING_FLIGHTS) {
-    if (wx < minX || wx > maxX) continue;
-    const along = (wz - startZ) / (endZ - startZ);
-    if (along < 0 || along > 1) continue;
-    const y = t.floorY + rise * Math.min(steps, Math.floor(along * steps) + 1) / steps;
-    // 仅在玩家位于首跑附近时返回楼梯面，避免普通室内地坪被首跑抬高。
-    if (!Number.isFinite(refY) || Math.abs(refY - y) < 1.10 || refY <= t.floorY + 0.2) return y;
-  }
-
-  const inEastWing = wx >= t.eastWing.minX && wx <= t.eastWing.maxX
-    && wz >= t.eastWing.minZ && wz <= t.eastWing.maxZ;
-  const inNorthWing = wx >= t.northWing.minX && wx <= t.northWing.maxX
-    && wz >= t.northWing.minZ && wz <= t.northWing.maxZ;
-  if (inEastWing || inNorthWing) return t.floorY;
+  if (contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz)) return t.floorY;
   return null;
 }

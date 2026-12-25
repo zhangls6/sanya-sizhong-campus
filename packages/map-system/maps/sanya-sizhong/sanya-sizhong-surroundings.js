@@ -323,7 +323,7 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
     base: makeMat({ color: 0x20272c, roughness: 0.72 }),
     pole: makeMat({ color: 0x1a5f47, roughness: 0.52, metalness: 0.25 }),
     pad:  makeMat({ color: 0x1c2824, roughness: 0.88 }),
-    glass: makeMat({ map: glassTex, transparent: true, side: THREE.DoubleSide, roughness: 0.25, depthWrite: false }),
+    glass: makeMat({ map: glassTex, transparent: true, side: THREE.DoubleSide, roughness: 0.78, metalness: 0.0, depthWrite: false }),
     orange: makeMat({ color: 0xe65c1c, roughness: 0.45, metalness: 0.2 }),
     net: makeMat({ map: netTex, transparent: true, side: THREE.DoubleSide, roughness: 0.9, depthWrite: false }),
   };
@@ -598,7 +598,7 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     // 宿舍楼内优先按角色当前楼层采样；踏上两处楼梯时沿踏步连续抬升。
     const dormY = getSanyaDormitoryGroundY(wx, wz, refY);
     if (Number.isFinite(dormY)) return dormY;
-    // 教学楼 1F 与东立面九级大台阶、花架过渡阶共享同一高度真源。
+    // 教学楼两处折返梯、首层及室外台阶共用高度采样。
     const teachingY = getSanyaTeachingGroundY(wx, wz, refY);
     if (Number.isFinite(teachingY)) return teachingY;
     const gatewayY = gatewayGroundY(wx, wz);

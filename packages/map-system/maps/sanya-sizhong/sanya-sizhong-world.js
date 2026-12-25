@@ -29,6 +29,19 @@ export function buildSanyaSizhongWorld() {
   const carRegistry = finalizeCampusCarRegistry(root, colliders);
   const bikeCount = finalizeCampusBikeRegistry([root]);
 
+  // 蓝图窗、天窗与车窗合批后统一为哑光。复制跨地图共享的车辆材质，避免影响其他校区。
+  const carGlass = new Map();
+  root.traverse((mesh) => {
+    const mat = mesh.material;
+    if (!mat) return;
+    if (mesh.name.startsWith('InstCars_') && mesh.name.endsWith('_glass')) {
+      if (!carGlass.has(mat)) carGlass.set(mat, mat.clone());
+      mesh.material = carGlass.get(mat);
+    } else if (!mat.userData?._isWindowGlass && !mat.userData?._isSkylightGlass) return;
+    mesh.material.roughness = 0.78;
+    mesh.material.metalness = 0.0;
+  });
+
   return {
     root,
     bounds: MAP_BOUNDS,
