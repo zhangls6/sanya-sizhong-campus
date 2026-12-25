@@ -513,10 +513,6 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   prefabs.placeTreePit(-42.5, walkY, -22.5, { size: 2.4, curbH: 0.16, withGrate: false });
   cozyTreeSpecs.push({ species: 'huai', x: -42.5, z: -22.5, base: walkY + 0.08, height: 11.6, crownR: 4.5 });
 
-  // 2) 小门林荫道大伞冠凤凰木（图 4 中央大树池！）
-  prefabs.placeTreePit(-56.2, walkY, 29.8, { size: 2.2, curbH: 0.16, withGrate: false });
-  cozyTreeSpecs.push({ species: 'willow', x: -56.2, z: 29.8, base: walkY + 0.08, height: 10.8, crownR: 4.4 });
-
   // 3) 跑道东北角树林与校周绿化带
   const campusTrees = [
     { species: 'huai',     x: 52.5, z: -50.5, base: siteY, height: 10.8, crownR: 4.1 },
