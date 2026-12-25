@@ -30,6 +30,44 @@ import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormi
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
 
+// 门洞用世界坐标。面朝南时，+X 是左手的综合楼，-X 是右手的教学楼。
+const gatewayBaseY = 0.10;
+export const COMPLEX_GATEWAY_SPEC = Object.freeze({
+  cx: -44, baseY: gatewayBaseY, hallY: gatewayBaseY + 0.60, ceilingY: 4.35,
+  westX: -48.5, eastX: -39.5, northZ: -6.8, southZ: 13.2,
+  northToeZ: -8.6, northWestX: -46.95, northEastX: -39.65,
+  southToeZ: 14.9, southWestX: -47.25, rampX: -41.95, southEastX: -40.75,
+  endSteps: 4, wallStartZ: -2, aisleHalf: 3.25,
+  sideStartZ: -6.4, sideEndZ: -2.2, pathHalf: 2.1,
+  sideRun: 2.25, sideSteps: 7, sideRise: 1.12, topLandingRun: 1.98,
+});
+
+function gatewayGroundY(x, z) {
+  const g = COMPLEX_GATEWAY_SPEC;
+  if (z < g.northToeZ || z > g.southToeZ || x < g.westX || x > g.eastX) return null;
+  if (z < g.northZ) {
+    if (x < g.northWestX || x > g.northEastX) return null;
+    return THREE.MathUtils.lerp(g.baseY, g.hallY, (z - g.northToeZ) / (g.northZ - g.northToeZ));
+  }
+  if (z > g.southZ) {
+    if (x < g.southWestX || x > g.southEastX) return null;
+    return THREE.MathUtils.lerp(g.hallY, g.baseY, (z - g.southZ) / (g.southToeZ - g.southZ));
+  }
+  const dx = Math.abs(x - g.cx);
+  if (z >= g.wallStartZ && dx > g.aisleHalf) return null;
+  if (z >= g.sideStartZ && z <= g.sideEndZ && dx > g.pathHalf) {
+    // 每级前缘做连续高度过渡，踏面保持定高；末级提早到顶，
+    // 给半径 0.25m 的角色留出靠墙站稳的空间。
+    const run = dx - g.pathHalf;
+    const tread = g.sideRun / g.sideSteps;
+    const level = Math.min(g.sideSteps - 1, Math.floor(run / tread));
+    const offset = run - level * tread;
+    const blend = level === g.sideSteps - 1 ? g.topLandingRun - level * tread : 0.10;
+    return g.hallY + g.sideRise * (level + Math.min(1, offset / blend)) / g.sideSteps;
+  }
+  return g.hallY;
+}
+
 function makeDataTex(w, h, drawFn) {
   let data = new Uint8Array(w * h * 4);
   if (typeof document !== 'undefined') {
@@ -559,8 +597,8 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     // 宿舍楼内优先按角色当前楼层采样；踏上两处楼梯时沿踏步连续抬升。
     const dormY = getSanyaDormitoryGroundY(wx, wz, refY);
     if (Number.isFinite(dormY)) return dormY;
-    // 综合楼穿楼大门厅地面平顺标高
-    if (wx >= -47.6 && wx <= -40.4 && wz >= -7.8 && wz <= 14.2) return walkY + 0.08;
+    const gatewayY = gatewayGroundY(wx, wz);
+    if (gatewayY !== null) return gatewayY;
     // 操场主椭圆、羽毛球场、双联四色篮球场
     if (wx >= -36.5 && wx <= 53.5 && wz >= -64.8 && wz <= -19.8) return sportsY + 0.055;
     if (wx >= -38.8 && wx <= -29.6 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;

@@ -140,32 +140,6 @@ export const WEST_TEACHING_BLUEPRINT = {
       },
     },
     {
-      id: 'west_spine_wing',
-      offsetX: -11.1,
-      offsetZ: 7.0,
-      width: 14.8,
-      depth: 48.0,
-      floors: 4,
-      floorH: 3.35,
-      facades: {
-        north: { style: 'recessed_bays', bays: 3, mullionsPerBay: 2, evidenceTier: 'L2' },
-        south: { style: 'recessed_bays', bays: 3, mullionsPerBay: 2, evidenceTier: 'L1', evidenceRef: 'packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_sw_lane' },
-        east:  { style: 'recessed_bays', bays: 10, mullionsPerBay: 2, evidenceTier: 'L2' },
-        west:  {
-          style: 'colonnade_upper_bays',
-          bays: 10,
-          mullionsPerBay: 2,
-          colonnadeDepth: 1.8,
-          evidenceTier: 'L1',
-          evidenceRef: 'packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#west_facade_street',
-        },
-      },
-      roof: {
-        style: 'hollow_parapet',
-        parapetH: 0.72,
-      },
-    },
-    {
       id: 'west_east_wing',
       offsetX: 7.0,
       offsetZ: 8.6,

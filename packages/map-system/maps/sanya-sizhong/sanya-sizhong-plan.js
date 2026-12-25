@@ -24,7 +24,7 @@ export const PLAN = {
   // 1. 校内建筑与东南侧校外建筑体块边界
   buildings: [
     { id: 'center_teaching', name: '综合楼',         minX: -48.5, maxX:   3.6, minZ:  -6.8, maxZ: 13.2, height: 22.8 },
-    { id: 'west_teaching',   name: '教学楼',         minX: -84.5, maxX: -44.5, minZ: -46.0, maxZ: 17.0, height: 22.8 },
+    { id: 'west_teaching',   name: '教学楼',         minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: 17.0, height: 22.8 },
     { id: 'south_dorm',      name: '宿舍楼',         minX: -51.4, maxX:   4.4, minZ:  32.4, maxZ: 46.6, height: 23.2 },
     { id: 'sw_annex',        name: '小门西侧附楼',   minX: -72.8, maxX: -55.2, minZ:  34.2, maxZ: 49.8, height: 16.5 },
     { id: 'grand_podium',    name: '操场主席台',     minX: -28.5, maxX: -10.5, minZ: -14.0, maxZ: -6.8, height: 10.6 },

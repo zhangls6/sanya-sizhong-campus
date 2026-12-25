@@ -48,7 +48,7 @@
       "tier": "L1",
       "priority": "P0",
       "bbox": {
-        "minX": -86,
+        "minX": -69.5,
         "maxX": -42,
         "minZ": -46.5,
         "maxZ": 20.5
