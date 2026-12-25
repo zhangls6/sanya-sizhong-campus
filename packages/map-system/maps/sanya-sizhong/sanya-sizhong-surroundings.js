@@ -31,6 +31,31 @@ import { getSanyaTeachingGroundY } from './sanya-sizhong-teaching.js';
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
 
+// 北门建筑、两侧围墙与连续通行面共用同一组世界坐标，北为 -Z。
+export const MAIN_GATE_SPEC = Object.freeze({
+  gz: -62.0, baseY: 0.10, gx: -41.6, gateW: 10.0,
+  westX: -59.0, guardEastX: -52.6, archEastX: -46.6, archH: 10.2,
+  wallCx: -33.2, wallW: 6.8, wallH: 5.6, wallD: 1.05,
+  stepMinX: -58.8, stepMaxX: -36.4, steps: 5, toeZ: -64.45,
+  hallNorthZ: -62.20, hallSouthZ: -59.80, hallY: 0.48, rampEndZ: -58.40,
+  cornerX: -24.0, northZ: -64.0, northEndX: 60.0,
+});
+
+function mainGateGroundY(x, z, walkY, sampleGround) {
+  const g = MAIN_GATE_SPEC;
+  if (x < g.stepMinX || x > g.stepMaxX) return null;
+  // 西半幅踏步接草坪，东半幅接广场。仅在两端外侧收掉实际地面与基准面的高差。
+  const blend = 0.32;
+  if (z < g.toeZ - blend || z > g.rampEndZ + blend) return null;
+  if (z < g.toeZ) return THREE.MathUtils.lerp(g.baseY, sampleGround(x, z), (g.toeZ - z) / blend);
+  if (z > g.rampEndZ) return THREE.MathUtils.lerp(walkY, sampleGround(x, z), (z - g.rampEndZ) / blend);
+  if (z < g.hallNorthZ) {
+    return THREE.MathUtils.lerp(g.baseY, g.hallY, (z - g.toeZ) / (g.hallNorthZ - g.toeZ));
+  }
+  if (z <= g.hallSouthZ) return g.hallY;
+  return THREE.MathUtils.lerp(g.hallY, walkY, (z - g.hallSouthZ) / (g.rampEndZ - g.hallSouthZ));
+}
+
 // 门洞用世界坐标。面朝南时，+X 是左手的综合楼，-X 是右手的教学楼。
 const gatewayBaseY = 0.10;
 export const COMPLEX_GATEWAY_SPEC = Object.freeze({
@@ -41,6 +66,19 @@ export const COMPLEX_GATEWAY_SPEC = Object.freeze({
   endSteps: 5, wallStartZ: -2, aisleHalf: 3.25,
   sideStartZ: -6.4, sideEndZ: -2.2, pathHalf: 2.35,
   sideRun: 2.05, sideSteps: 6, sideRise: 0.80, topLandingRun: 1.98,
+});
+
+// 台体、踏步、碰撞和脚下高度共用世界坐标；stepRun 是整段楼梯的水平长度。
+export const PODIUM_AND_FLAG_SPEC = Object.freeze({
+  podium: Object.freeze({
+    cx: -19.5, cz: -10.3, baseY: 0.10, deckH: 1.05, deckY: 1.15,
+    halfW: 9.0, halfD: 3.4, steps: 5, stepRun: 2.10,
+    stepMinZ: -13.0, stepMaxZ: -10.2,
+  }),
+  flagstand: Object.freeze({
+    cx: -3.8, cz: -12.0, baseY: 0.10, deckH: 0.64, deckY: 0.74,
+    halfW: 2.0, halfD: 1.6, steps: 3, stepRun: 1.05, stairHalfWidth: 0.80,
+  }),
 });
 
 function gatewayGroundY(x, z) {
@@ -67,6 +105,28 @@ function gatewayGroundY(x, z) {
     return g.hallY + g.sideRise * (level + Math.min(1, offset / blend)) / g.sideSteps;
   }
   return g.hallY;
+}
+
+function podiumAndFlagGroundY(wx, wz, walkY) {
+  const { podium: p, flagstand: f } = PODIUM_AND_FLAG_SPEC;
+  // 对称楼梯按距台沿的距离插值；容差只消除十进制边界相减的浮点误差。
+  const eps = 1e-9;
+  const px = Math.abs(wx - p.cx) - p.halfW;
+  if (px <= eps && Math.abs(wz - p.cz) <= p.halfD + eps) return p.deckY;
+  if (px > 0 && px <= p.stepRun + eps && wz >= p.stepMinZ && wz <= p.stepMaxZ) {
+    return THREE.MathUtils.lerp(walkY, p.deckY, Math.max(0, 1 - px / p.stepRun));
+  }
+
+  const dx = Math.abs(wx - f.cx);
+  const dz = Math.abs(wz - f.cz);
+  if (dx <= f.halfW + eps && dz <= f.halfD + eps) return f.deckY;
+  if (dz <= f.stairHalfWidth + eps && dx <= f.halfW + f.stepRun + eps) {
+    return THREE.MathUtils.lerp(walkY, f.deckY, Math.max(0, 1 - (dx - f.halfW) / f.stepRun));
+  }
+  if (dx <= f.stairHalfWidth + eps && dz <= f.halfD + f.stepRun + eps) {
+    return THREE.MathUtils.lerp(walkY, f.deckY, Math.max(0, 1 - (dz - f.halfD) / f.stepRun));
+  }
+  return null;
 }
 
 function makeDataTex(w, h, drawFn) {
@@ -100,6 +160,30 @@ function makeMat(opts) {
   const m = new THREE.MeshStandardMaterial(opts);
   m.userData._disposableCampusMat = true;
   return m;
+}
+
+// 建筑构件与运动场标线共用，实例矩阵均为父组局部坐标。
+export function addInstancedBatch(parent, name, geometry, material, transforms, { castShadow = false, receiveShadow = false } = {}) {
+  if (!transforms.length) return null;
+  const batch = new THREE.InstancedMesh(geometry, material, transforms.length);
+  batch.name = name;
+  batch.castShadow = castShadow;
+  batch.receiveShadow = receiveShadow;
+  batch.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < transforms.length; i++) {
+    const item = transforms[i];
+    dummy.position.set(...item.position);
+    dummy.rotation.set(...(item.rotation || [0, 0, 0]));
+    dummy.scale.set(...(item.scale || [1, 1, 1]));
+    dummy.updateMatrix();
+    batch.setMatrixAt(i, dummy.matrix);
+  }
+  batch.instanceMatrix.needsUpdate = true;
+  batch.computeBoundingBox();
+  batch.computeBoundingSphere();
+  parent.add(batch);
+  return batch;
 }
 
 /**
@@ -391,6 +475,100 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   addCollider?.(bx - 2.7, bx + 2.7, bz - 1.1, bz + 1.1);
 }
 
+// 用单个截面挤出五级踏步、平台及内坡，交界处没有重叠面或贯穿地坪的竖缝。
+function buildMainGateSteps(group, walkY) {
+  const g = MAIN_GATE_SPEC;
+  const profile = new THREE.Shape();
+  profile.moveTo(-g.toeZ, 0.02);
+  for (let i = 0; i < g.steps; i++) {
+    const y = THREE.MathUtils.lerp(g.baseY, g.hallY, (i + 1) / g.steps);
+    const run = (g.hallNorthZ - g.toeZ) / g.steps;
+    profile.lineTo(-g.toeZ - i * run, y);
+    profile.lineTo(-g.toeZ - (i + 1) * run, y);
+  }
+  profile.lineTo(-g.hallSouthZ, g.hallY);
+  profile.lineTo(-g.rampEndZ, walkY);
+  profile.lineTo(-g.rampEndZ, 0.02);
+  profile.closePath();
+  const geo = new THREE.ExtrudeGeometry(profile, { depth: g.stepMaxX - g.stepMinX, bevelEnabled: false });
+  const flight = new THREE.Mesh(geo, makeMat({ color: 0xc9bbaa, roughness: 0.91 }));
+  flight.name = 'Sanya4_MainGate_WelcomeSteps';
+  flight.rotation.y = Math.PI / 2;
+  flight.position.x = g.stepMinX;
+  flight.receiveShadow = true;
+  flight.userData.noBuildingFade = true;
+  group.add(flight);
+}
+
+// 编译器的红砖面使用世界米制 UV；本图的该层只覆盖田径场和延长直道。
+function makeTrackEpdm() {
+  const size = 128;
+  const pixels = new Uint8Array(size * size * 4);
+  let seed = 8822;
+  for (let i = 0; i < pixels.length; i += 4) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const grain = (seed >>> 27) - 16;
+    pixels[i] = 0xb6 + grain;
+    pixels[i + 1] = 0x4a + grain;
+    pixels[i + 2] = 0x3e + grain;
+    pixels[i + 3] = 255;
+  }
+  const map = new THREE.DataTexture(pixels, size, size);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 8;
+  map.userData._disposableCampusTex = true;
+  map.needsUpdate = true;
+  const mat = makeMat({ map, roughness: 0.90, metalness: 0.0 });
+  mat.name = 'Sanya4_Track_EPDM';
+  mat.userData._worldMeterUV = true;
+  return mat;
+}
+
+function buildTrackExtension(group, brickY, white) {
+  // 延长线低于主椭圆，交叠处自然收进弯道外沿，不覆盖原来的八道弧线。
+  const z0 = -27.6, z1 = -20.0;
+  const lines = Array.from({ length: 7 }, (_, i) => ({
+    position: [48.5, brickY + 0.004, THREE.MathUtils.lerp(z0, z1, i / 6)],
+    scale: [27.8, 0.006, 0.08],
+  }));
+  lines.push({ position: [62.45, brickY + 0.004, (z0 + z1) / 2], scale: [0.10, 0.006, z1 - z0 + 0.08] });
+  const markings = addInstancedBatch(group, 'Sanya4_Track100m_Lines', new THREE.BoxGeometry(), white, lines);
+  markings.userData.noBuildingFade = true;
+  markings.userData._sportsKit = true;
+}
+
+function buildLongJump(group, turfY, epdm, white) {
+  const sandCx = 41.4, sandCz = -42.3;
+  const sand = makeMat({ color: 0xdccaa8, roughness: 0.95 });
+  const concrete = makeMat({ color: 0xb6b2a8, roughness: 0.90 });
+  function part(name, mat, x, z, w, h, d, centerY) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.name = 'Sanya4_LongJump_' + name;
+    mesh.position.set(x, centerY, z);
+    mesh.receiveShadow = true;
+    mesh.userData.noBuildingFade = true;
+    mesh.userData._sportsKit = true;
+    group.add(mesh);
+    return mesh;
+  }
+  // 南北收边包住两角，东西两条只做净长；四条边不互相压面。
+  const y = turfY + 0.028;
+  part('SandBed', sand, sandCx, sandCz, 2.8, 0.022, 7.4, y);
+  part('rimN', concrete, sandCx, sandCz - 3.80, 3.2, 0.056, 0.20, y);
+  part('rimS', concrete, sandCx, sandCz + 3.80, 3.2, 0.056, 0.20, y);
+  part('rimW', concrete, sandCx - 1.50, sandCz, 0.20, 0.056, 7.4, y);
+  part('rimE', concrete, sandCx + 1.50, sandCz, 0.20, 0.056, 7.4, y);
+  const runway = part('Runway', epdm, sandCx, -48.35, 1.30, 0.020, 4.30, turfY + 0.012);
+  // 方盒原生 UV 是 0..1，按实际尺寸换算，保证与直道胶粒密度一致。
+  const uv = runway.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.30, uv.getY(i) * 4.30);
+  part('TakeoffBoard', white, sandCx, -46.35, 1.30, 0.012, 0.20, turfY + 0.028);
+}
+
 export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   const group = new THREE.Group();
   group.name = 'SanyaSizhong_TrackB_Surroundings';
@@ -400,7 +578,7 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   const siteY = E.asphalt;
 
   // --- Layer 1: Site Compiler v2 单一真源 2D 剖分编译 ---
-  const { compiled: siteCompiled, elevations: siteElev } = compileSitePlanToThree(group, SANYA_SIZHONG_SITE_PLAN, {
+  const { group: siteGroup, compiled: siteCompiled, elevations: siteElev } = compileSitePlanToThree(group, SANYA_SIZHONG_SITE_PLAN, {
     baseY: siteY,
     curbWidth: 0.36,
     curbHeight: 0.095,
@@ -412,6 +590,11 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   });
   const walkY = siteElev.walk;
   const sportsY = 0.174;
+  const turfY = sportsY + 0.055;
+  const epdm = makeTrackEpdm();
+  const brick = siteGroup.getObjectByName(siteGroup.name + '_UnifiedRedBrickTrim');
+  if (brick?.material.userData._sharedSitePaving === 'red_brick') brick.material = epdm;
+  buildMainGateSteps(group, walkY);
 
   // --- Layer 2: 三亚四中核心运动场地（独立 dynamic + noBuildingFade 容器，防静态合批误触建筑虚化！） ---
   const sportsGroup = new THREE.Group();
@@ -431,7 +614,8 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     pitchW: 27.6,
     pitchL: 55.0,
     trackColor: 'red',
-    baseY: sportsY,
+    // 体育组件的 baseY 为完成面，球门和角旗也落在这一标高。
+    baseY: turfY,
     thick: 0.055,
     rotY: Math.PI * 0.5,
     withGoals: true,
@@ -439,7 +623,7 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     name: 'Sanya4_TrackStadium',
   });
 
-  // 2.2 跑道西北角绿色 EPDM 缓冲地坪 + 东南侧跳远沙坑
+  // 2.2 西北角绿色缓冲地坪、东半圆跳远区与东南延长直道
   const epdmGreenMat = makeMat({ color: 0x3c9178, roughness: 0.88, metalness: 0.0 });
   const nwApron = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.04, 11.0), epdmGreenMat);
   nwApron.name = 'Sanya4_TrackNW_EpdmApron';
@@ -449,27 +633,13 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   nwApron.userData._sportsKit = true;
   sportsGroup.add(nwApron);
 
-  const sandMat = makeMat({ color: 0xdccaa8, roughness: 0.95, metalness: 0.0 });
-  const sandRimMat = makeMat({ color: 0xb6b2a8, roughness: 0.90, metalness: 0.0 });
-  const sandCx = 46.0;
-  const sandCz = -23.8;
-  const sandBed = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.04, 2.8), sandMat);
-  sandBed.name = 'Sanya4_LongJump_SandBed';
-  sandBed.position.set(sandCx, sportsY + 0.025, sandCz);
-  sandBed.receiveShadow = true;
-  const rimN = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 0.28), sandRimMat);
-  rimN.position.set(sandCx, sportsY + 0.04, sandCz - 1.56);
-  const rimS = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 0.28), sandRimMat);
-  rimS.position.set(sandCx, sportsY + 0.04, sandCz + 1.56);
-  const rimW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.84), sandRimMat);
-  rimW.position.set(sandCx - 4.36, sportsY + 0.04, sandCz);
-  const rimE = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 2.84), sandRimMat);
-  rimE.position.set(sandCx + 4.36, sportsY + 0.04, sandCz);
-  sportsGroup.add(sandBed, rimN, rimS, rimW, rimE);
+  const trackWhite = makeMat({ color: 0xf8fafc, roughness: 0.86 });
+  buildLongJump(sportsGroup, turfY, epdm, trackWhite);
+  buildTrackExtension(sportsGroup, siteElev.brick, trackWhite);
 
   // 2.3 综合楼西前绿色户外羽毛球场（紧贴穿楼门洞与大 LED 屏正前方，还原图 4 & 图 9！）
   addStandardTennisCourt(sportsGroup, {
-    cx: -34.2,
+    cx: -35.0,
     cz: -13.6,
     padW: 8.4,
     padD: 11.0,
@@ -489,8 +659,8 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
 
   // 2.5 操场北侧高密度菱形体育围网
   addSportsChainlinkSegment(sportsGroup, {
-    x0: -30.5, z0: -63.6,
-    x1: 58.0,  z1: -63.6,
+    x0: MAIN_GATE_SPEC.cornerX, x1: MAIN_GATE_SPEC.northEndX,
+    z0: MAIN_GATE_SPEC.northZ, z1: MAIN_GATE_SPEC.northZ,
     height: 2.2,
     baseY: 1.85,
     postStep: 8.0,
@@ -521,7 +691,7 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     { species: 'cedar',    x: 57.5, z: -33.5, base: siteY, height: 11.5, crownR: 3.4 },
     { species: 'huai',     x: -60.5, z: -58.5, base: siteY, height: 10.2, crownR: 3.8 },
     { species: 'sycamore', x: -65.5, z: -56.5, base: siteY, height:  9.8, crownR: 3.7 },
-    { species: 'haitang',  x: -70.5, z: -60.5, base: siteY, height:  8.4, crownR: 3.2 },
+    { species: 'haitang',  x: -70.5, z: -57.5, base: siteY, height:  8.4, crownR: 3.2 },
     // 机场路西侧行道大榕树（图 15 前景树冠！）
     { species: 'huai',     x: -92.5, z: -26.0, base: siteY, height: 10.4, crownR: 3.6 },
     { species: 'sycamore', x: -92.5, z: -10.0, base: siteY, height: 10.8, crownR: 3.7 },
@@ -571,10 +741,10 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     { x: -64.1, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[2], isScooter: true },
     { x: -62.4, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_SCOOTER_PALETTE[3], isScooter: true },
     { x: -60.7, y: walkY, z: 29.8, yaw: -Math.PI * 0.4, color: CAMPUS_BIKE_PALETTE[0],    isScooter: false },
-    { x: -45.2, y: walkY, z: -51.5, yaw: Math.PI * 0.5, color: CAMPUS_SCOOTER_PALETTE[1], isScooter: true },
-    { x: -45.2, y: walkY, z: -50.1, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[1],    isScooter: false },
-    { x: -45.2, y: walkY, z: -48.7, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[2],    isScooter: false },
-    { x: -45.2, y: walkY, z: -47.3, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[3],    isScooter: false },
+    { x: -42.8, y: walkY, z: -51.5, yaw: Math.PI * 0.5, color: CAMPUS_SCOOTER_PALETTE[1], isScooter: true },
+    { x: -42.8, y: walkY, z: -50.1, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[1],    isScooter: false },
+    { x: -42.8, y: walkY, z: -48.7, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[2],    isScooter: false },
+    { x: -42.8, y: walkY, z: -47.3, yaw: Math.PI * 0.5, color: CAMPUS_BIKE_PALETTE[3],    isScooter: false },
   ];
   addCampusBikesBatch(group, twoWheelers, { name: 'Sanya4_CampusBikesAndScooters' });
 
@@ -591,6 +761,8 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
   }, siteElev.lawn);
 
   const getGroundY = (wx, wz, refY = walkY) => {
+    const gateY = mainGateGroundY(wx, wz, walkY, sampleCompiledY);
+    if (gateY !== null) return gateY;
     // 宿舍楼内优先按角色当前楼层采样；踏上两处楼梯时沿踏步连续抬升。
     const dormY = getSanyaDormitoryGroundY(wx, wz, refY);
     if (Number.isFinite(dormY)) return dormY;
@@ -599,9 +771,20 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     if (Number.isFinite(teachingY)) return teachingY;
     const gatewayY = gatewayGroundY(wx, wz);
     if (gatewayY !== null) return gatewayY;
+    const podiumY = podiumAndFlagGroundY(wx, wz, walkY);
+    if (podiumY !== null) return podiumY;
     // 操场主椭圆、羽毛球场、双联四色篮球场
-    if (wx >= -36.5 && wx <= 53.5 && wz >= -64.8 && wz <= -19.8) return sportsY + 0.055;
-    if (wx >= -38.8 && wx <= -29.6 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
+    if (wx >= 39.8 && wx <= 43.0 && wz >= -46.2 && wz <= -38.4) {
+      return turfY + (wx >= 40 && wx <= 42.8 && wz >= -46 && wz <= -38.6 ? 0.039 : 0.056);
+    }
+    if (Math.abs(wx - 41.4) <= 0.65 && wz >= -50.5 && wz <= -46.2) {
+      return turfY + (Math.abs(wz + 46.35) <= 0.10 ? 0.034 : 0.022);
+    }
+    // 按圆角矩形采样，避免在东南延长直道和门前广场踩到主跑道包围盒的虚空。
+    const dx = Math.max(0, Math.abs(wx - 8.5) - 22.8);
+    const dz = Math.max(0, Math.abs(wz + 42.3) - 0.2);
+    if (dx * dx + dz * dz <= 22.5 ** 2) return turfY;
+    if (wx >= -39.6 && wx <= -30.4 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
     if (wx >= -41.1 && wx <= 6.5   && wz >= 15.2  && wz <= 30.4) return sportsY + 0.055;
     // 仅在亭子外缘的 18cm 内过渡，避开北侧值班亭、东侧树池和南侧教学楼台阶。
     const deck = TEACHING_PAVILION_DECK;

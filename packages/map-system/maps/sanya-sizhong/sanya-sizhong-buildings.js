@@ -6,16 +6,20 @@
  *   2) 综合楼西端底层南北贯通可穿行大门洞（3–6 层连体架空无接缝 + 洞内红色党建墙 + 双面金字「综合楼」+ 零中间碰撞阻挡！）
  *   3) 零穿模平滑低坡四坡砖红瓦顶 + 宽白平檐 + 翼段收缝石柱（彻底解决「五栋互撞」与山墙白条）
  *   4) 南侧宿舍楼：双楼梯塔、4 列弧形阳台、首层食堂和二至六层宿舍外廊
- *   5) 操场主席台（横条黑底红字 LED 屏 + 红框校名壁 + 圆形「4」校徽 + 12 盆圆盆绿植）、白色石护栏升旗台、东侧蓝白器材板房、内嵌高考倒计时大 LED 屏
+ *   5) 操场主席台（横条 LED 屏 + 红框校名壁 + 双环「4中」校徽 + 12 盆圆盆绿植）、四向白石护栏升旗台、东侧蓝白器材板房、内嵌高考倒计时大 LED 屏
  *   6) 教学楼南突翼、东口花架与公告栏、核心价值观牌、小门文化墙、围墙灯箱与空调外机阵列
  */
 import * as THREE from '../../../../vendor/three/build/three.module.js';
 import { buildBuildingFromBlueprint } from '../../../world-kits/src/campus-blueprint-builder.js';
 import { createArchPalette, createArchKitBuilder } from '../../../world-kits/src/campus-arch-kit.js';
+import { CAMPUS_HEDGE_MAT } from '../../../world-kits/src/campus-materials.js';
+import { addSportsChainlinkSegment } from '../../../world-kits/src/campus-sports-kit.js';
 import { SANYA_SIZHONG_BLUEPRINTS } from './sanya-sizhong-blueprints.js';
 import { SANYA_DORMITORY, dormitoryFloorAt } from './sanya-sizhong-dormitory.js';
 import { SANYA_TEACHING, TEACHING_STAIRS, teachingFloorAt } from './sanya-sizhong-teaching.js';
-import { COMPLEX_GATEWAY_SPEC, TEACHING_PAVILION_DECK } from './sanya-sizhong-surroundings.js';
+import {
+  addInstancedBatch, MAIN_GATE_SPEC, COMPLEX_GATEWAY_SPEC, PODIUM_AND_FLAG_SPEC, TEACHING_PAVILION_DECK,
+} from './sanya-sizhong-surroundings.js';
 
 const SMALL_GATE_X = -78.0;
 // 二层东窗的内墙、外皮按同一组洞口收边。
@@ -62,29 +66,6 @@ function makeMat(opts) {
     m.userData._disposableCampusTex = true;
   }
   return m;
-}
-
-function addInstancedBatch(parent, name, geometry, material, transforms, { castShadow = false, receiveShadow = false } = {}) {
-  if (!transforms.length) return null;
-  const batch = new THREE.InstancedMesh(geometry, material, transforms.length);
-  batch.name = name;
-  batch.castShadow = castShadow;
-  batch.receiveShadow = receiveShadow;
-  batch.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < transforms.length; i++) {
-    const item = transforms[i];
-    dummy.position.set(...item.position);
-    dummy.rotation.set(...(item.rotation || [0, 0, 0]));
-    dummy.scale.set(...(item.scale || [1, 1, 1]));
-    dummy.updateMatrix();
-    batch.setMatrixAt(i, dummy.matrix);
-  }
-  batch.instanceMatrix.needsUpdate = true;
-  batch.computeBoundingBox();
-  batch.computeBoundingSphere();
-  parent.add(batch);
-  return batch;
 }
 
 // 定制地标由各自的组控制显隐，只在同一地标内合并固定的原生方盒。
@@ -4827,6 +4808,233 @@ function buildDormitoryNorthFacade(parent, palette, { addCollider }) {
   return grp;
 }
 
+// 门楣圆徽与背墙校徽共用路径。画布向下为正，下弧从左向右递减角度，字头朝圆心。
+function drawSanya4Emblem(ctx, cx, cy, r) {
+  const blue = '#0083ce';
+  const red = '#d8251e';
+  ctx.save();
+  ctx.translate(cx, cy);
+  const circle = (x, y, radius) => {
+    ctx.beginPath();
+    ctx.arc(x * r, y * r, radius * r, 0, Math.PI * 2);
+  };
+  circle(0, 0, 1);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = ctx.fillStyle = blue;
+  for (const [radius, width] of [[0.975, 0.032], [0.715, 0.024]]) {
+    circle(0, 0, radius);
+    ctx.lineWidth = width * r;
+    ctx.stroke();
+  }
+  for (const x of [-0.845, 0.845]) {
+    circle(x, 0, 0.025);
+    ctx.fill();
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const arcText = (text, radius, from, to) => {
+    const tangent = Math.sign(to - from) * Math.PI / 2;
+    for (let i = 0; i < text.length; i++) {
+      const a = (from + (to - from) * i / (text.length - 1)) * Math.PI / 180;
+      ctx.save();
+      ctx.translate(Math.cos(a) * radius * r, Math.sin(a) * radius * r);
+      ctx.rotate(a + tangent);
+      ctx.fillText(text[i], 0, 0);
+      ctx.restore();
+    }
+  };
+  ctx.font = `bold ${0.184 * r}px "FangSong", "STFangsong", "KaiTi", "Microsoft YaHei", serif`;
+  arcText('三亚市第四中学', 0.845, -150, -30);
+  ctx.font = `bold ${0.135 * r}px "Times New Roman", serif`;
+  arcText('SANYA NO.4 MIDDLE SCHOOL', 0.845, 166, 14);
+  ctx.font = `bold ${0.144 * r}px "Times New Roman", serif`;
+  arcText('1962', 0.608, 109, 71);
+
+  // 以半径为单位画红帆，内三角和下方回环用奇偶填充留白。
+  ctx.scale(r, r);
+  ctx.fillStyle = red;
+  ctx.beginPath();
+  ctx.moveTo(-0.46, -0.02);
+  ctx.lineTo(0.21, -0.52);
+  ctx.lineTo(0.13, -0.02);
+  ctx.closePath();
+  ctx.moveTo(-0.212, -0.10);
+  ctx.lineTo(0.086, -0.326);
+  ctx.lineTo(0.049, -0.10);
+  ctx.closePath();
+  ctx.fill('evenodd');
+  ctx.beginPath();
+  ctx.moveTo(0.118, -0.10);
+  ctx.lineTo(0.38, -0.10);
+  ctx.lineTo(0.308, -0.02);
+  ctx.lineTo(0.13, -0.02);
+  ctx.lineTo(0.078, 0.30);
+  ctx.lineTo(0.03, 0.30);
+  ctx.lineTo(-0.016, 0.30);
+  ctx.lineTo(0.049, -0.10);
+  ctx.fill();
+
+  // 「中」的上横与帆底之间留缝，右上角斜切，左右两端圆转收口。
+  ctx.beginPath();
+  ctx.moveTo(-0.32, 0.04);
+  ctx.bezierCurveTo(-0.39, 0.19, -0.28, 0.246, -0.14, 0.246);
+  ctx.lineTo(0.265, 0.246);
+  ctx.quadraticCurveTo(0.405, 0.246, 0.44, 0.14);
+  ctx.quadraticCurveTo(0.458, 0.07, 0.39, 0.035);
+  ctx.lineTo(0.31, 0.106);
+  ctx.quadraticCurveTo(0.353, 0.161, 0.25, 0.166);
+  ctx.lineTo(-0.14, 0.166);
+  ctx.quadraticCurveTo(-0.239, 0.166, -0.225, 0.106);
+  ctx.lineTo(0.253, 0.106);
+  ctx.lineTo(0.323, 0.04);
+  ctx.closePath();
+  ctx.fill();
+
+  // 双层翻页线从中缝向外展开，下方收成梯形书托。
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 0.024;
+  ctx.beginPath();
+  for (const side of [-1, 1]) {
+    ctx.moveTo(0, 0.44);
+    ctx.bezierCurveTo(side * 0.13, 0.31, side * 0.29, 0.40, side * 0.465, 0.274);
+    ctx.lineTo(side * 0.432, 0.35);
+    ctx.bezierCurveTo(side * 0.32, 0.422, side * 0.15, 0.384, 0, 0.466);
+  }
+  ctx.moveTo(-0.445, 0.398);
+  ctx.lineTo(-0.389, 0.478);
+  ctx.lineTo(0.389, 0.478);
+  ctx.lineTo(0.445, 0.398);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function addFlagPoles(grp, { cx, cz, deckY }, addCollider) {
+  const steel = makeMat({ color: 0xe2e7ec, roughness: 0.34, metalness: 0.56 });
+  const flange = new THREE.CylinderGeometry(0.085, 0.14, 0.24, 16);
+  for (const dx of [-1.25, 0, 1.25]) {
+    const height = dx === 0 ? 12.8 : 10.6;
+    const fx = cx + dx;
+    const foot = new THREE.Mesh(flange, steel);
+    foot.position.set(fx, deckY + 0.12, cz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.078, height, 12), steel);
+    pole.position.set(fx, deckY + height * 0.5, cz);
+    pole.castShadow = true;
+    grp.add(foot, pole);
+    addCollider?.(fx - 0.14, fx + 0.14, cz - 0.14, cz + 0.14);
+    if (dx !== 0) continue;
+
+    // 按 30 × 20 网格排布五星，小星各有一角指向大星中心。
+    const map = makeSignDataTexture(768, 512, (ctx, w, h) => {
+      ctx.scale(w / 30, h / 20);
+      ctx.fillStyle = '#de2910';
+      ctx.fillRect(0, 0, 30, 20);
+      ctx.fillStyle = '#ffde00';
+      for (const [x, y, radius] of [[5, 5, 3], [10, 2, 1], [12, 4, 1], [12, 7, 1], [10, 9, 1]]) {
+        const angle = radius === 3 ? -Math.PI / 2 : Math.atan2(5 - y, 5 - x);
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = angle + i * Math.PI * 4 / 5;
+          ctx.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+        }
+        ctx.fill();
+      }
+    });
+    const cloth = new THREE.PlaneGeometry(1.95, 1.30, 32, 6);
+    const { position, uv } = cloth.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i);
+      const wave = Math.sin(10 * u + uv.getY(i) * 0.85);
+      position.setZ(i, 0.16 * u * wave);
+      position.setY(i, position.getY(i) + u * (0.055 * wave - 0.10));
+    }
+    cloth.computeVertexNormals();
+    const flag = new THREE.Mesh(cloth, makeMat({ map, roughness: 0.85, side: THREE.DoubleSide }));
+    flag.rotation.y = Math.PI;
+    flag.position.set(fx - 0.975, deckY + height - 0.82, cz);
+    grp.add(flag);
+  }
+}
+
+function buildMarbleFlagstand(grp, palette, spec, addCollider) {
+  const { cx, cz, baseY, deckH, deckY, halfW, halfD, steps, stepRun, stairHalfWidth } = spec;
+  const arch = createArchKitBuilder(grp, { name: 'Arch_Flagstand', originX: cx, originZ: cz, palette });
+  const marble = palette.stoneWhite;
+  const carpet = makeMat({ color: 0xd8251e, roughness: 0.93 });
+  const rise = deckH / steps;
+  const run = stepRun / steps;
+  const pile = 0.012;
+  const rail = 0.18;
+  const balls = [];
+  arch.addBox(0, baseY + deckH / 2, 0, halfW * 2, deckH, halfD * 2, marble);
+
+  // 柱头、压顶与圆球都收在栏板厚度内，避免挤占梯口或伸出梯脚。
+  function post(x, z, bottom, top) {
+    const height = top - bottom - 0.16;
+    arch.addBox(x, bottom + height / 2, z, rail, height, rail, marble);
+    arch.addBox(x, top - 0.135, z, rail, 0.05, rail, marble);
+    balls.push({ position: [cx + x, top - 0.06, cz + z] });
+  }
+
+  // 同一剖面沿四个方向铺设。纵向从台心向外量，横向正负分别对应楼梯两侧。
+  for (const alongX of [true, false]) {
+    const edge = alongX ? halfW : halfD;
+    const span = alongX ? halfD : halfW;
+    for (const side of [-1, 1]) {
+      const box = (out, across, y, length, width, height, mat = marble) => {
+        if (alongX) arch.addBox(side * out, y, across, length, height, width, mat);
+        else arch.addBox(across, y, side * out, width, height, length, mat);
+      };
+      for (let i = 0; i < steps; i++) {
+        const outer = edge + stepRun - i * run;
+        const middle = outer - run / 2;
+        const height = (i + 1) * rise;
+        const top = baseY + height;
+        const width = 2 * stairHalfWidth;
+        // 石材退让毯厚，踏面和立面分别收口，完成面不超出梯段外缘和台面。
+        box(middle - pile / 2, 0, baseY + (height - pile) / 2, run - pile, width, height - pile);
+        box(middle, 0, top - pile / 2, run, width, pile, carpet);
+        box(outer - pile / 2, 0, top - (rise + pile) / 2, pile, width, rise - pile, carpet);
+        for (const sign of [-1, 1]) {
+          const across = sign * (stairHalfWidth + rail / 2);
+          const length = i === 0 ? run - rail : run;
+          const wallH = height + 0.42;
+          box(outer - run + length / 2, across, baseY + wallH / 2, length, rail, wallH);
+          if (i === 0) {
+            const toe = side * (outer - rail / 2);
+            post(alongX ? toe : across, alongX ? across : toe, baseY, top + 0.60);
+          }
+        }
+      }
+
+      // 每条边的两段镂空栏板与相邻边共用转角柱。碰撞只沿 L 形石栏，不横跨台阶。
+      for (const sign of [-1, 1]) {
+        const out = side * (edge - rail / 2);
+        const entry = sign * (stairHalfWidth + rail / 2);
+        post(alongX ? out : entry, alongX ? entry : out, deckY, deckY + 0.76);
+        if (alongX) post(out, sign * (span - rail / 2), deckY, deckY + 0.76);
+        const length = span - stairHalfWidth - 2 * rail;
+        const center = sign * (span + stairHalfWidth) / 2;
+        box(edge - rail / 2, center, deckY + 0.06, 0.14, length, 0.12);
+        box(edge - rail / 2, center, deckY + 0.55, 0.16, length, 0.10);
+        const count = Math.ceil(length / 0.22);
+        for (let j = 0; j < count; j++) {
+          const offset = ((j + 0.5) / count - 0.5) * length;
+          box(edge - rail / 2, center + offset, deckY + 0.31, 0.09, 0.072, 0.38);
+        }
+        const lo = sign < 0 ? -span : stairHalfWidth;
+        const hi = sign < 0 ? -stairHalfWidth : span;
+        if (alongX) addCollider?.(cx + out - rail / 2, cx + out + rail / 2, cz + lo, cz + hi);
+        else addCollider?.(cx + lo, cx + hi, cz + out - rail / 2, cz + out + rail / 2);
+      }
+    }
+  }
+  arch.flush();
+  addInstancedBatch(grp, 'Flagstand_StoneFinials', new THREE.SphereGeometry(0.06, 12, 8), marble, balls);
+  addFlagPoles(grp, spec, addCollider);
+}
+
 /**
  * 2) 操场主席台（横条 LED 屏 + 红框校名壁 + 12 盆圆盆绿植）+ 白色石护栏升旗台 + 东侧蓝白器材板房 + 内嵌大 LED 屏
  */
@@ -4837,10 +5045,8 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   grp.userData.noBuildingFade = true;
   parent.add(grp);
 
-  const cx = -19.5;
-  const cz = -10.3;
-  const baseY = 0.10;
-  const deckH = 1.05;
+  const { podium, flagstand } = PODIUM_AND_FLAG_SPEC;
+  const { cx, cz, baseY, deckH, deckY, halfW, halfD, steps, stepRun, stepMinZ, stepMaxZ } = podium;
 
   const arch = createArchKitBuilder(grp, {
     name: 'Arch_GrandPodium',
@@ -4857,31 +5063,42 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   const darkMetalMat = makeMat({ color: 0x262c34, roughness: 0.55, metalness: 0.3 });
   const redRoofMat = makeMat({ color: 0xb5533d, roughness: 0.84 });
 
-  // 主席台砖红舞台台座（18m x 6.8m，高 1.05m）
-  arch.addBox(0, baseY + deckH * 0.5, 0, 18.0, deckH, 6.8, stageRedMat);
-  arch.addBox(0, baseY + deckH - 0.08, -3.45, 18.2, 0.18, 0.28, graniteMat);
-
-  // 东西两侧 5 级混凝土踏步
-  for (let s = 0; s < 5; s++) {
-    const sh = (s + 1) * (deckH / 5);
-    const stepOff = 9.0 + (4 - s) * 0.42 + 0.21;
-    arch.addBox(-stepOff, baseY + sh * 0.5, -1.6, 0.42, sh, 2.8, graniteMat);
-    arch.addBox( stepOff, baseY + sh * 0.5, -1.6, 0.42, sh, 2.8, graniteMat);
+  // 两翼从外向内升高，末级与台面齐平，梯口对准柱后通道。
+  arch.addBox(0, baseY + deckH * 0.5, 0, halfW * 2, deckH, halfD * 2, stageRedMat);
+  arch.addBox(0, deckY - 0.09, -halfD - 0.10, halfW * 2, 0.18, 0.20, graniteMat);
+  const tread = stepRun / steps;
+  const stairZ = (stepMinZ + stepMaxZ) * 0.5 - cz;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < steps; i++) {
+      const height = deckH * (i + 1) / steps;
+      const x = side * (halfW + stepRun - (i + 0.5) * tread);
+      arch.addBox(x, baseY + height * 0.5, stairZ, tread, height, stepMaxZ - stepMinZ, palette.stoneMidGray);
+    }
+    // 仅封住台座南半段的侧壁，台阶不设整块碰撞。
+    const edgeX = cx + side * halfW;
+    addCollider?.(edgeX - (side < 0 ? 0.10 : 0.08), edgeX + (side < 0 ? 0.08 : 0.10),
+      stepMaxZ + 0.05, cz + halfD);
   }
+  addCollider?.(cx - halfW, cx + halfW, cz - 3.92, cz - halfD + 0.02);
 
   // 四根粗壮花岗岩方柱
-  const colY0 = baseY + deckH;
+  const colY0 = deckY;
   const colH = 5.05;
   for (const colX of [-7.4, -4.8, 4.8, 7.4]) {
     arch.addBox(colX, colY0 + 0.25, -2.55, 1.22, 0.50, 1.22, graniteMat);
     arch.addBox(colX, colY0 + colH * 0.5, -2.55, 1.00, colH, 1.00, graniteMat);
     arch.addBox(colX, colY0 + colH - 0.20, -2.55, 1.28, 0.42, 1.28, whiteWallMat);
+    addCollider?.(cx + colX - 0.56, cx + colX + 0.56, cz - 3.12, cz - 1.98);
   }
 
   // 经典多层叠级花岗岩檐口横梁
   const beamY = colY0 + colH;
   arch.addBox(0, beamY + 0.58, -0.3, 18.6, 1.16, 6.6, graniteMat);
-  arch.addBox(0, beamY + 1.24, -0.3, 19.1, 0.24, 7.0, whiteWallMat);
+  // 檐口正中给圆徽留出凹位，避免白色压顶遮住上弧校名。
+  arch.addBox(0, beamY + 1.24, -0.2, 19.1, 0.24, 6.8, whiteWallMat);
+  for (const side of [-1, 1]) {
+    arch.addBox(side * 5.275, beamY + 1.24, -3.7, 8.55, 0.24, 0.20, whiteWallMat);
+  }
 
   // 二层播音室（黑框观景窗 + 简洁四坡红瓦顶）
   const boothY = beamY + 1.36;
@@ -4899,7 +5116,7 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   arch.addBox(-5.6, colY0 + colH * 0.5, 2.38, 1.1, colH, 0.28, crimsonFrameMat);
   arch.addBox( 5.6, colY0 + colH * 0.5, 2.38, 1.1, colH, 0.28, crimsonFrameMat);
   arch.addBox(0, colY0 + colH - 0.35, 2.38, 12.3, 0.72, 0.28, crimsonFrameMat);
-  arch.addLocalCollider(-9.2, 9.2, -3.5, 3.4);
+  addCollider?.(cx - 8.2, cx + 8.2, cz + 2.35, cz + 3.45);
   arch.flush();
 
   // 播音亭平滑低坡砖红四坡瓦顶（零山墙穿模！）
@@ -4909,76 +5126,84 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
     roofMat: redRoofMat, trimMat: whiteWallMat,
   });
 
-  // 主席台正梁宽幅黑色底红字 LED 滚动条屏（图 7 / 图 10 / 图 12 标志横屏！）
-  const stripTex = makeSignDataTexture(768, 96, (ctx, w, h) => {
+  // 横屏下移至圆徽底边以下；背壳接到横梁，只有朝操场的独立正面带字。
+  const stripTex = makeSignDataTexture(1536, 96, (ctx, w, h) => {
     ctx.fillStyle = '#181a20';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#ff3b30';
-    ctx.font = '700 44px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+    ctx.font = '700 64px "Microsoft YaHei", "Noto Sans SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('三亚市第四中学  ·  厚德博学  求实创新', w * 0.5, h * 0.52);
+    ctx.fillText('三亚市第四中学  ·  厚德博学  求实创新', w * 0.5, h * 0.52, w - 56);
   });
-  const stripMat = makeMat({ map: stripTex, emissive: 0x3c0c0a, emissiveIntensity: 0.55, roughness: 0.35 });
-  stripMat.userData._noUvCheck = true;
-  const stripLed = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.88, 0.16), stripMat);
-  stripLed.position.set(cx, colY0 + colH - 0.45, cz - 3.68);
+  const stripMat = makeMat({ map: stripTex, emissive: 0x3c0c0a, emissiveIntensity: 0.55, roughness: 0.55 });
+  const stripLed = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.90, 0.16), darkMetalMat);
+  stripLed.position.set(cx, beamY - 0.84, cz - 3.68);
   grp.add(stripLed);
+  for (const dx of [-5.8, 5.8]) {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.86, 0.36), darkMetalMat);
+    bracket.position.set(cx + dx, beamY - 0.43, cz - 3.42);
+    grp.add(bracket);
+  }
+  addNoticeFace(grp, stripMat, cx, stripLed.position.y, stripLed.position.z - 0.10, 13.68, 0.84, Math.PI);
 
-  // 舞台背墙暖白校名大牌
-  const boardTex = makeSignDataTexture(512, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#f2ede6';
+  // 校名板与正面留出 2cm；2:1 画布等比贴在板心，避免把圆徽拉扁。
+  const boardTex = makeSignDataTexture(1024, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#faf8f1';
     ctx.fillRect(0, 0, w, h);
-    ctx.beginPath(); ctx.arc(w * 0.5, 62, 28, 0, Math.PI * 2);
-    ctx.fillStyle = '#f8fafc'; ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = '#2c7ec8'; ctx.stroke();
-    ctx.fillStyle = '#c82b24'; ctx.font = '800 30px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('4', w * 0.5, 64);
-    ctx.fillStyle = '#9e2622';
-    ctx.font = '700 46px "Microsoft YaHei", "Noto Sans SC", sans-serif';
-    ctx.fillText('三亚市第四中学', w * 0.5, h * 0.56);
-    ctx.fillStyle = '#5a4e46';
-    ctx.font = '600 18px sans-serif';
-    ctx.fillText('SANYA NO.4 MIDDLE SCHOOL', w * 0.5, h * 0.78);
+    drawSanya4Emblem(ctx, w * 0.5, 118, 76);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#991f20';
+    ctx.font = '800 104px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+    ctx.fillText('三亚市第四中学', w * 0.5, 261);
+    ctx.font = 'bold 38px "Times New Roman", serif';
+    ctx.fillText('SANYA NO.4 MIDDLE SCHOOL', w * 0.5, 345);
+    ctx.fillStyle = '#c02522';
+    ctx.font = '700 58px "KaiTi", "Microsoft YaHei", "Noto Sans SC", serif';
+    ctx.fillText('德育  铸魂  圆梦', w * 0.5, 433);
   });
-  const boardMat = makeMat({ map: boardTex, roughness: 0.85 });
-  boardMat.userData._noUvCheck = true;
-  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.6, 0.12), boardMat);
-  boardMesh.position.set(cx, colY0 + 2.25, cz + 2.38);
+  const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.6, 0.12),
+    makeMat({ color: 0xfaf8f1, roughness: 0.92 }));
+  boardMesh.position.set(cx, deckY + 2.25, cz + 2.38);
   grp.add(boardMesh);
+  addNoticeFace(grp, makeMat({ map: boardTex, roughness: 0.92 }), cx, boardMesh.position.y,
+    boardMesh.position.z - 0.06 - 0.02, 7.2, 3.6, Math.PI);
 
-  // 主席台正中檐口圆形校徽（白底天蓝环 + 红「4」）
-  const badgeTex = makeSignDataTexture(160, 160, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
-    ctx.beginPath(); ctx.arc(w * 0.5, h * 0.5, 74, 0, Math.PI * 2);
-    ctx.fillStyle = '#f4f7fa'; ctx.fill();
-    ctx.lineWidth = 8; ctx.strokeStyle = '#2c7ec8'; ctx.stroke();
-    ctx.fillStyle = '#c82b24';
-    ctx.font = '800 76px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('4', w * 0.5, h * 0.54);
+  const badgeTex = makeSignDataTexture(512, 512, (ctx, w, h) => {
+    drawSanya4Emblem(ctx, w * 0.5, h * 0.5, w * 0.5);
   });
-  const badgeMat = makeMat({ map: badgeTex, transparent: true, roughness: 0.65 });
-  badgeMat.userData._noUvCheck = true;
-  const badgeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 20), [graniteMat, badgeMat, badgeMat]);
-  badgeMesh.rotation.x = Math.PI * 0.5;
-  badgeMesh.position.set(cx, beamY + 0.62, cz - 3.68);
-  grp.add(badgeMesh);
+  const badgeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.94, 0.94, 0.14, 48), whiteWallMat);
+  badgeBase.rotation.x = Math.PI * 0.5;
+  badgeBase.position.set(cx, beamY + 0.62, cz - 3.68);
+  const badgeMesh = new THREE.Mesh(new THREE.CircleGeometry(0.90, 40), makeMat({ map: badgeTex, roughness: 0.85 }));
+  badgeMesh.position.set(cx, beamY + 0.62, cz - 3.765);
+  badgeMesh.rotation.y = Math.PI;
+  grp.add(badgeBase, badgeMesh);
 
   // 主席台前沿一整排圆盆灌木绿植（12 盆浅青圆盆 + 翠绿球冠，零自阴影，100% 还原图 8 实拍！）
   const potMat = makeMat({ color: 0x7cb2a2, roughness: 0.82 });
-  const shrubMat = makeMat({ color: 0x458b3a, roughness: 0.90 });
   const potInstances = [];
   const shrubInstances = [];
   for (let i = 0; i < 12; i++) {
-    const px = cx - 8.2 + i * 1.49;
+    const px = cx - 8.2 + i * 16.4 / 11;
     const pz = cz - 3.92;
     potInstances.push({ position: [px, baseY + 0.18, pz] });
     shrubInstances.push({ position: [px, baseY + 0.58, pz], scale: [1.0, 1.25, 1.0] });
   }
   addInstancedBatch(grp, 'Podium_PlanterPots', new THREE.CylinderGeometry(0.26, 0.20, 0.36, 10), potMat, potInstances);
-  addInstancedBatch(grp, 'Podium_PlanterShrubs', new THREE.DodecahedronGeometry(0.38, 0), shrubMat, shrubInstances);
+  addInstancedBatch(grp, 'Podium_PlanterShrubs', new THREE.DodecahedronGeometry(0.38, 0),
+    CAMPUS_HEDGE_MAT, shrubInstances, { receiveShadow: false });
+
+  // 两梯之间只在南端放两排错落的矮灌木，北侧保留完整通道。
+  const hedge = [
+    [-7.87, -10.02, 0.27, 0.33], [-7.36, -10.02, 0.28, 0.39],
+    [-7.93, -9.52, 0.21, 0.27], [-7.60, -9.51, 0.29, 0.36], [-7.26, -9.50, 0.21, 0.29],
+  ].map(([x, z, radius, height]) => ({
+    position: [x, baseY + height * 0.8, z], scale: [radius, height, radius],
+  }));
+  addInstancedBatch(grp, 'Podium_GapHedge', new THREE.IcosahedronGeometry(1, 1),
+    CAMPUS_HEDGE_MAT, hedge, { receiveShadow: false });
 
   // 主席台西侧内嵌于综合楼灰石柱框内的大型发光 LED 屏（高考/中考倒计时，图 6 & 图 9 实拍！）
   const ledX = -33.2;
@@ -5031,53 +5256,11 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   bannerMesh.position.set(ledX, baseY + 1.38, ledZ - 0.04);
   grp.add(ledFrame, ledScreen, bannerMesh);
 
-  // 主席台东侧白色石护栏两级升旗台 + 红毯踏步 + 3 根不锈钢旗杆（100% 还原图 7！）
-  const flagX0 = -6.8;
-  const flagZ0 = -11.4;
-  const marbleMat = makeMat({ color: 0xf0f2f5, roughness: 0.78 });
-  const carpetMat = makeMat({ color: 0xc22b26, roughness: 0.88 });
-  const base1 = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.32, 3.2), marbleMat);
-  base1.position.set(flagX0, baseY + 0.16, flagZ0);
-  const base2 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.30, 2.5), marbleMat);
-  base2.position.set(flagX0, baseY + 0.47, flagZ0);
-  const carpet = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.64, 0.85), carpetMat);
-  carpet.position.set(flagX0, baseY + 0.32, flagZ0 - 1.55);
-  grp.add(base1, base2, carpet);
-  // 白色石护栏
-  for (const bx of [-2.7, -1.3, 1.3, 2.7]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), marbleMat);
-    post.position.set(flagX0 + bx, baseY + 0.98, flagZ0 - 1.15);
-    grp.add(post);
-  }
-  for (const side of [-2.0, 2.0]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.12), marbleMat);
-    rail.position.set(flagX0 + side, baseY + 1.28, flagZ0 - 1.15);
-    grp.add(rail);
-  }
-  const backRail = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.14), marbleMat);
-  backRail.position.set(flagX0, baseY + 0.88, flagZ0 + 1.15);
-  grp.add(backRail);
-  addCollider?.(flagX0 - 3.3, flagX0 + 3.3, flagZ0 - 1.6, flagZ0 + 1.6);
+  buildMarbleFlagstand(grp, palette, flagstand, addCollider);
 
-  const poleMat = makeMat({ color: 0xeef2f6, roughness: 0.32, metalness: 0.55 });
-  const redFlagMat = makeMat({ color: 0xd6332c, roughness: 0.72, side: THREE.DoubleSide });
-  const flagHeights = [10.6, 12.8, 10.6];
-  [-1.9, 0, 1.9].forEach((dx, idx) => {
-    const h = flagHeights[idx];
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, h, 8), poleMat);
-    pole.position.set(flagX0 + dx, baseY + 0.62 + h * 0.5, flagZ0);
-    pole.castShadow = true;
-    grp.add(pole);
-    if (idx === 1) {
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.28), redFlagMat);
-      flag.position.set(flagX0 + dx + 0.98, baseY + 0.62 + h - 0.82, flagZ0);
-      grp.add(flag);
-    }
-  });
-
-  // 升旗台最东侧蓝白集装箱体育器材室 + 红色文化展板（还原图 7 最左侧蓝白板房！）
-  const cabinX = 1.4;
-  const cabinZ = -9.6;
+  // 板房西墙至东阶梯留 1.25m，东墙至隔离墙留 2.90m。
+  const cabinX = 3.4;
+  const cabinZ = -9.8;
   const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });
   const cabinBlueMat = makeMat({ color: 0x2665b8, roughness: 0.55 });
   const cabinBody = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.75, 2.9), cabinWhiteMat);
@@ -5112,12 +5295,182 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   addCollider?.(cabinX - 3.0, cabinX + 3.0, cabinZ - 1.6, cabinZ + 1.6);
 }
 
-/**
- * 3) 正门（大门，1:1 真实宏伟比例总宽 24m！）：
- *    - 东侧浑厚巨型哑光青灰石材校名景墙（宽 6.2m × 高 5.2m，竖排金色「三亚市第四中学」「省一级学校」+ 浅金刻线 + 红花灌木）
- *    - 中央 10.6m 超宽宝蓝色电动伸缩门 + 16m 宽 4 级迎宾石材大台阶（正对远方「综合楼」穿楼大门洞轴线！）
- *    - 西侧巨型深灰青绿双层斜抛物拱门雕塑（跨度 9.2m × 高 9.2m × 粗厚 0.9m 拱肋 + 中间厚实弧形连梁）+ 门卫室 + 10.4m 宽深炭灰入口雨棚
- */
+// 北侧门外看向 +Z，画布左侧对应世界 +X。文字均用朝北的单面平面，不贴到方盒背面。
+function mainGateInscription() {
+  return gatewaySign(1360, 1120, (ctx, w, h) => {
+    ctx.fillStyle = '#5c6b63';
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(227,201,135,0.52)';
+    for (let i = 1; i <= 6; i++) {
+      const x = i * 99;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      for (let y = 120 + (i % 2) * 90; y < h; y += 220) {
+        ctx.moveTo(x - 99, y);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    const gold = ctx.createLinearGradient(0, 0, 0, h);
+    gold.addColorStop(0, '#ffe293');
+    gold.addColorStop(0.45, '#f2c15e');
+    gold.addColorStop(1, '#ffda80');
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 4;
+    ctx.shadowColor = '#39382b';
+    ctx.fillStyle = gold;
+    ctx.font = 'bold 136px "STXingkai", "KaiTi", "STKaiti", "Microsoft YaHei", serif';
+    Array.from('三亚市第四中学').forEach((ch, i) => ctx.fillText(ch, 1015, 108 + i * 139));
+    ctx.font = 'bold 64px "KaiTi", "STKaiti", "Microsoft YaHei", serif';
+    Array.from('省一级学校').forEach((ch, i) => ctx.fillText(ch, 740, 456 + i * 78));
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = '#a3392c';
+    ctx.fillRect(692, 847, 96, 96);
+    ctx.strokeStyle = '#ffe094';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(697, 852, 86, 86);
+    ctx.font = 'bold 63px "KaiTi", serif';
+    ctx.fillStyle = '#ffe094';
+    ctx.fillText('印', 740, 898);
+  });
+}
+
+function buildGatePlanter(grp, x0, x1, stone) {
+  const { gz, baseY } = MAIN_GATE_SPEC;
+  const cx = (x0 + x1) / 2, width = x1 - x0;
+  landmarkBox(grp, stone, cx, baseY + 0.17, gz - 1.05, width, 0.34, 0.90);
+  landmarkBox(grp, stone, cx, baseY + 0.39, gz - 1.05, width, 0.10, 0.94);
+  const hedge = landmarkBox(grp, CAMPUS_HEDGE_MAT, cx, baseY + 0.73, gz - 1.05, width - 0.06, 0.58, 0.76, true);
+  hedge.name = 'Sanya4_MainGate_Hedge';
+  hedge.receiveShadow = false;
+}
+
+function buildGateMonument(grp, palette, addCollider) {
+  const { wallCx, wallW, wallH, wallD, gz, baseY } = MAIN_GATE_SPEC;
+  const stone = makeMat({ color: 0x5c6b63, roughness: 0.87 });
+  const midY = baseY + wallH / 2;
+  landmarkBox(grp, stone, wallCx, midY, gz, wallW, wallH, wallD, true).name = 'MainGate_NameStone';
+  addNoticeFace(grp, mainGateInscription(), wallCx, midY, gz - wallD / 2 - 0.016, wallW, wallH, Math.PI);
+  buildGatePlanter(grp, wallCx - wallW / 2, wallCx + wallW / 2, palette.stoneLightGray);
+  addCollider?.(-36.7, -29.7, -63.5, -61.3);
+}
+
+function buildRetractableGate(grp, steel, addCollider) {
+  const { gx, gz, gateW, hallY, baseY } = MAIN_GATE_SPEC;
+  const blue = makeMat({ color: 0x194caa, roughness: 0.48, metalness: 0.36 });
+  const dark = makeMat({ color: 0x2b353c, roughness: 0.68, metalness: 0.20 });
+  const bars = [], grilles = [], caps = [];
+  const pitch = (gateW - 0.20) / 10;
+  for (let i = 0; i <= 10; i++) {
+    const x = gx - gateW / 2 + 0.10 + i * pitch;
+    bars.push({ position: [x, hallY + 1.175, gz] });
+    caps.push({ position: [x, hallY + 2.41, gz] });
+    if (i === 10) break;
+    for (let j = 1; j <= 3; j++) grilles.push({ position: [x + j * pitch / 4, hallY + 1.18, gz] });
+  }
+  addInstancedBatch(grp, 'MainGate_MajorBars', new THREE.BoxGeometry(0.20, 2.35, 0.21), blue, bars, { castShadow: true });
+  addInstancedBatch(grp, 'MainGate_MinorBars', new THREE.BoxGeometry(0.052, 1.94, 0.075), blue, grilles);
+  addInstancedBatch(grp, 'MainGate_BarCaps', new THREE.BoxGeometry(0.20, 0.12, 0.25), steel, caps);
+  for (const y of [0.21, 1.16, 2.15]) landmarkBox(grp, steel, gx, hallY + y, gz, gateW, 0.085, 0.16);
+  addCollider?.(gx - gateW / 2, gx + gateW / 2, gz - 0.11, gz + 0.11);
+
+  // 雨棚只跨车行区，西排柱退到人行透视轴线以东。
+  const cz = -56.8;
+  landmarkBox(grp, dark, gx, baseY + 4.05, cz, 10.4, 0.30, 5.2, true);
+  for (const sx of [-4.65, 4.65]) {
+    for (const sz of [-2.08, 2.08]) {
+      const x = gx + sx, z = cz + sz;
+      landmarkBox(grp, dark, x, baseY + 1.95, z, 0.22, 3.90, 0.22, true);
+      addCollider?.(x - 0.11, x + 0.11, z - 0.11, z + 0.11);
+    }
+  }
+}
+
+function buildGateArch(grp, arch, addCollider) {
+  const { westX, archEastX: eastX, archH, baseY, gz, hallY, guardEastX } = MAIN_GATE_SPEC;
+  // 前后两榀共用同一条连续拱肋，西坡包住值班室，东坡收成陡直的铭牌拱脚。
+  const top = baseY + archH;
+  const shape = new THREE.Shape();
+  shape.moveTo(westX, baseY);
+  shape.bezierCurveTo(westX, 5.05, -53.75, top, -49.82, top);
+  shape.bezierCurveTo(-47.05, top, eastX, 7.20, eastX, 4.08);
+  shape.lineTo(eastX, baseY);
+  shape.lineTo(eastX - 1.30, baseY);
+  shape.lineTo(eastX - 1.30, 4.08);
+  shape.bezierCurveTo(-47.90, 7.25, -48.24, top - 0.81, -49.90, top - 0.81);
+  shape.bezierCurveTo(-53.25, top - 0.81, westX + 1.30, 4.65, westX + 1.30, baseY);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 3.60, bevelEnabled: false, curveSegments: 36 });
+  const rib = new THREE.Mesh(geo, arch);
+  rib.name = 'MainGate_ArchRib';
+  rib.position.z = gz - 1.80;
+  rib.castShadow = rib.receiveShadow = true;
+  grp.add(rib);
+  addCollider?.(eastX - 1.30, eastX, gz - 1.80, gz + 1.80);
+  // 立梃、斜撑与水平过梁围出“4”字三角空窗，梁底距门厅完成面 3.60m。
+  const ceiling = hallY + 3.60;
+  const cx = (guardEastX + eastX) / 2;
+  landmarkBox(grp, arch, cx, ceiling + 0.30, gz, eastX - guardEastX, 0.60, 3.50, true);
+  landmarkBox(grp, arch, -51.65, 6.92, gz, 0.62, 4.96, 3.32, true);
+  const dx = 4.18, dy = 4.80;
+  const brace = landmarkBox(grp, arch, -49.67, 6.92, gz, Math.hypot(dx, dy), 0.54, 3.22, true);
+  brace.rotation.z = Math.atan2(dy, -dx);
+  const glow = makeMat({ color: 0xfafbf7, emissive: 0xfffff5, emissiveIntensity: 0.85, roughness: 0.74 });
+  for (const x of [cx - 1.34, cx, cx + 1.34]) {
+    landmarkBox(grp, glow, x, ceiling - 0.018, gz, 0.16, 0.036, 3.05);
+  }
+
+  const plaque = gatewaySign(552, 870, (ctx, w, h, text) => {
+    const brass = ctx.createLinearGradient(0, 0, w, h);
+    brass.addColorStop(0, '#bc8137');
+    brass.addColorStop(0.38, '#ffdf86');
+    brass.addColorStop(1, '#cf993d');
+    ctx.fillStyle = brass;
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#89531e';
+    ctx.strokeRect(22, 22, w - 44, h - 44);
+    text('三亚市第四中学', w / 2, 153, 62, '#54351a', w - 65);
+    ctx.fillStyle = '#9f6523';
+    ctx.fillRect(72, 229, w - 144, 5);
+    text('省一级学校', w / 2, 399, 80, '#80351e');
+    text('文明校园', w / 2, 603, 92, '#80351e');
+  });
+  addNoticeFace(grp, plaque, eastX - 0.65, hallY + 1.84, gz - 1.82, 0.92, 1.45, Math.PI);
+}
+
+function buildGateLodge(grp, arch, palette, addCollider) {
+  const { westX, guardEastX, gz, baseY, hallY } = MAIN_GATE_SPEC;
+  const center = (westX + 0.20 + guardEastX) / 2;
+  // 值班室前后退入拱肋之间，两扇窗向北出挑，檐口与过梁齐接。
+  landmarkBox(grp, arch, center, (baseY + 4.08) / 2, gz, 6.20, 4.08 - baseY, 3.44, true);
+  landmarkBox(grp, arch, -55.37, 4.38, gz, 5.54, 0.60, 3.66, true);
+  addCollider?.(westX, guardEastX, gz - 1.84, gz + 1.80);
+
+  const warmGlass = makeMat({ color: 0xffebbc, emissive: 0xffce80, emissiveIntensity: 0.42, roughness: 0.78 });
+  warmGlass.userData._isWindowGlass = true;
+  const frame = palette.stoneWhite;
+  for (const x of [-56.05, -53.89]) {
+    const y = hallY + 1.63;
+    landmarkBox(grp, warmGlass, x, y, gz - 1.755, 1.84, 1.46, 0.06);
+    for (const sx of [-0.965, 0, 0.965]) landmarkBox(grp, frame, x + sx, y, gz - 1.81, 0.09, 1.46, 0.13);
+    for (const sy of [-0.78, 0.78]) landmarkBox(grp, frame, x, y + sy, gz - 1.81, 2.02, 0.10, 0.15);
+    landmarkBox(grp, frame, x, y + 0.40, gz - 1.88, 1.90, 0.06, 0.05);
+  }
+  const police = gatewaySign(992, 300, (ctx, w, h, text) => {
+    ctx.fillStyle = '#175598';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f8fbff';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    text('解放四路 1189 号', w / 2, 85, 88, '#ffffff');
+    text('警 务 室', w / 2, 210, 100, '#ffffff');
+  }, 0.12);
+  addNoticeFace(grp, police, -54.96, 3.52, gz - 1.75, 2.88, 0.87, Math.PI);
+}
+
 function buildMainGate(parent, palette, { addCollider }) {
   const grp = new THREE.Group();
   grp.name = 'Sanya4_MainGate';
@@ -5125,168 +5478,24 @@ function buildMainGate(parent, palette, { addCollider }) {
   grp.userData.noBuildingFade = true;
   parent.add(grp);
 
-  const baseY = 0.10;
-  const gx = -43.5; // 宝蓝伸缩门中心对准综合楼穿楼大门洞轴线（还原图 2 门外透视！）
-  const gz = -58.5;
+  const arch = makeMat({ color: 0x4d6055, roughness: 0.80 });
+  const steel = makeMat({ color: 0xdce2ea, roughness: 0.38, metalness: 0.58 });
+  buildGateMonument(grp, palette, addCollider);
+  buildRetractableGate(grp, steel, addCollider);
+  buildGateArch(grp, arch, addCollider);
+  buildGateLodge(grp, arch, palette, addCollider);
 
-  const deepArchMat = makeMat({ color: 0x475952, roughness: 0.78, metalness: 0.12 }); // 图 2 标志性深灰青绿巨型拱门
-  const canopyMat = makeMat({ color: 0x262c34, roughness: 0.62, metalness: 0.28 });
-  const glassMat = palette.glassMatte;
-  const stepMat = palette.stoneLightGray;
-
-  // A. 西侧巨型深灰青绿双层抛物拱门雕塑（跨度 9.2m × 高 9.2m × 粗壮厚实双拱肋 + 中间弧形连梁，100% 还原图 2 右下宏伟气势！）
-  const buildMassiveArch = (cx, cz, span, height, thickness, depth) => {
-    const segs = 16;
-    for (let i = 0; i < segs; i++) {
-      const t0 = i / segs;
-      const t1 = (i + 1) / segs;
-      const x0 = (t0 - 0.5) * span;
-      const x1 = (t1 - 0.5) * span;
-      const y0 = 4 * height * t0 * (1 - t0);
-      const y1 = 4 * height * t1 * (1 - t1);
-      const len = Math.hypot(x1 - x0, y1 - y0) + 0.12;
-      const ang = Math.atan2(y1 - y0, x1 - x0);
-      // 拱脚更厚重、拱顶收劲（还原图 2 雕塑张力！）
-      const taper = 1.25 - 0.35 * Math.sin(Math.PI * (t0 + t1) * 0.5);
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(len, thickness * taper, depth), deepArchMat);
-      seg.position.set(cx + (x0 + x1) * 0.5, baseY + (y0 + y1) * 0.5, cz);
-      seg.rotation.z = ang;
-      seg.castShadow = true;
-      seg.receiveShadow = true;
-      grp.add(seg);
-    }
-  };
-  const archCx = gx - 9.8; // x = -53.3，紧贴蓝门西端与校训楼东北角！
-  buildMassiveArch(archCx, gz - 0.85, 9.2, 9.2, 0.88, 1.05);
-  buildMassiveArch(archCx, gz + 1.85, 9.2, 9.2, 0.88, 1.05);
-  // 双巨拱之间的粗厚弧形拉结横梁（图 2 右下角拱腹横梁结构！）
-  const archTie1 = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.72, 2.8), deepArchMat);
-  archTie1.position.set(archCx, baseY + 3.65, gz + 0.5);
-  archTie1.castShadow = true;
-  const archTie2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.52, 2.8), deepArchMat);
-  archTie2.position.set(archCx, baseY + 7.25, gz + 0.5);
-  grp.add(archTie1, archTie2);
-
-  // 巨拱内侧门卫室
-  const guardHouse = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.4, 5.2), palette.stoneWhite);
-  guardHouse.position.set(archCx - 1.2, baseY + 1.7, gz + 0.8);
-  guardHouse.castShadow = true;
-  guardHouse.receiveShadow = true;
-  grp.add(guardHouse);
-  const guardRoof = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.35, 5.7), canopyMat);
-  guardRoof.position.set(archCx - 1.2, baseY + 3.55, gz + 0.8);
-  grp.add(guardRoof);
-  const guardWin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 3.2), glassMat);
-  guardWin.position.set(archCx + 1.05, baseY + 1.95, gz + 0.8);
-  grp.add(guardWin);
-  addCollider?.(archCx - 3.6, archCx + 1.2, gz - 1.8, gz + 3.6);
-
-  // B. 东侧浑厚巨型哑光青灰石材校名景墙（宽 6.2m × 高 5.2m × 厚 0.95m，还原图 2 左下巨墙！）
-  const wallCx = gx + 8.6; // x = -34.9
-  const monoWallMat = makeMat({ color: 0x7f8885, roughness: 0.88, metalness: 0.04 });
-  const monoWall = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 0.96), monoWallMat);
-  monoWall.position.set(wallCx, baseY + 2.6, gz);
-  monoWall.castShadow = true;
-  monoWall.receiveShadow = true;
-  grp.add(monoWall);
-  const signTex = makeSignDataTexture(512, 440, (ctx, w, h) => {
-    ctx.fillStyle = '#828b88';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(214, 198, 152, 0.52)';
-    ctx.lineWidth = 3;
-    for (let c = 1; c <= 4; c++) {
-      const x = Math.round(w * (0.09 * c));
-      ctx.beginPath(); ctx.moveTo(x, 12); ctx.lineTo(x, h - 12); ctx.stroke();
-      for (let r = 1; r <= 6; r++) {
-        const y = Math.round(h * (r / 7));
-        ctx.beginPath(); ctx.moveTo(x - Math.round(w * 0.09), y); ctx.lineTo(x, y); ctx.stroke();
-      }
-    }
-    ctx.fillStyle = '#d0aa48';
-    ctx.font = '700 48px "Microsoft YaHei", "Noto Sans SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ['三', '亚', '市', '第', '四', '中', '学'].forEach((ch, idx) => {
-      ctx.fillText(ch, w * 0.72, 44 + idx * 58);
-    });
-    ctx.fillStyle = '#ba9642';
-    ctx.font = '600 24px "Microsoft YaHei", "Noto Sans SC", sans-serif';
-    ['海', '南', '省', '一', '级', '学', '校'].forEach((ch, idx) => {
-      ctx.fillText(ch, w * 0.52, 174 + idx * 33);
-    });
-  });
-  const signMat = makeMat({ map: signTex, roughness: 0.78 });
-  signMat.userData._noUvCheck = true;
-  const signPlate = new THREE.Mesh(new THREE.BoxGeometry(6.1, 5.1, 0.08), signMat);
-  signPlate.position.set(wallCx, baseY + 2.6, gz - 0.54);
-  grp.add(signPlate);
-
-  // 校名巨墙前红橙开花灌木花坛带
-  const bloomBushMat = makeMat({ color: 0x3b7b3c, roughness: 0.9 });
-  const bloomFlowerMat = makeMat({ color: 0xd9482b, roughness: 0.85 });
-  const bushStrip = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.76, 0.96), bloomBushMat);
-  bushStrip.position.set(wallCx, baseY + 0.38, gz - 1.05);
-  bushStrip.receiveShadow = false;
-  grp.add(bushStrip);
-  for (let i = 0; i < 7; i++) {
-    const fl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.20, 0.30), bloomFlowerMat);
-    fl.position.set(wallCx - 2.7 + i * 0.90, baseY + 0.78, gz - 1.05);
-    fl.receiveShadow = false;
-    grp.add(fl);
-  }
-  addCollider?.(wallCx - 3.2, wallCx + 3.2, gz - 1.5, gz + 0.6);
-
-  // C. 16m 超宽 4 级迎宾浅灰石材大台阶（错位前推零重叠，还原图 2 底沿长台阶！）
-  for (let s = 0; s < 4; s++) {
-    const sh = 0.08 + (3 - s) * 0.06;
-    const st = new THREE.Mesh(new THREE.BoxGeometry(15.6, sh, 0.44), stepMat);
-    st.position.set(gx - 0.8, baseY + sh * 0.5, gz - 0.70 - s * 0.45);
-    st.receiveShadow = true;
-    grp.add(st);
-  }
-
-  // D. 10.6m 超宽宝蓝色竖杆金属电动伸缩门（6 组主立柱 + 亮银顶帽 + 细竖杆，彻底放大至真实尺度！）
-  const blueGateMat = makeMat({ color: 0x1c46a8, roughness: 0.42, metalness: 0.45 });
-  const steelMat = makeMat({ color: 0xdce2ea, roughness: 0.32, metalness: 0.68 });
-  const gateW = 10.4;
-  const gateStartX = gx - 5.2; // x = -48.7 .. -38.3
-  const majorGateBars = [];
-  const minorGateBars = [];
-  const gateCaps = [];
-  for (let i = 0; i < 14; i++) {
-    const isMajor = (i === 0 || i === 3 || i === 6 || i === 9 || i === 13);
-    const barH = isMajor ? 2.12 : 1.92;
-    const bx = gateStartX + i * (gateW / 13);
-    (isMajor ? majorGateBars : minorGateBars).push({ position: [bx, baseY + barH * 0.5 + 0.14, gz] });
-    if (isMajor) {
-      gateCaps.push({ position: [bx, baseY + barH + 0.20, gz] });
-    }
-  }
-  addInstancedBatch(grp, 'MainGate_MajorBars', new THREE.BoxGeometry(0.22, 2.12, 0.22), blueGateMat, majorGateBars, { castShadow: true });
-  addInstancedBatch(grp, 'MainGate_MinorBars', new THREE.BoxGeometry(0.12, 1.92, 0.12), blueGateMat, minorGateBars, { castShadow: true });
-  addInstancedBatch(grp, 'MainGate_BarCaps', new THREE.BoxGeometry(0.28, 0.16, 0.28), steelMat, gateCaps);
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(gateW + 0.3, 0.15, 0.24), steelMat);
-  topRail.position.set(gx, baseY + 2.08, gz);
-  const midRail = new THREE.Mesh(new THREE.BoxGeometry(gateW + 0.3, 0.10, 0.20), steelMat);
-  midRail.position.set(gx, baseY + 1.12, gz);
-  const botRail = new THREE.Mesh(new THREE.BoxGeometry(gateW + 0.3, 0.16, 0.28), steelMat);
-  botRail.position.set(gx, baseY + 0.20, gz);
-  grp.add(topRail, midRail, botRail);
-
-  // E. 大门内侧加宽深炭灰入口雨棚（10.4m × 6.8m，与宏伟正门比例完全协调！）
-  const canopyX = gx - 1.5;
-  const canopyZ = gz + 4.8;
-  const canopyTop = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.34, 6.8), canopyMat);
-  canopyTop.position.set(canopyX, baseY + 3.85, canopyZ);
-  canopyTop.castShadow = true;
-  grp.add(canopyTop);
-  for (const sx of [-4.8, 4.8]) {
-    for (const sz of [-2.9, 2.9]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.75, 8), canopyMat);
-      post.position.set(canopyX + sx, baseY + 1.875, canopyZ + sz);
-      post.castShadow = true;
-      grp.add(post);
-    }
+  // 四台翼闸布置在前后拱脚之间；中间两台内缘距中心线各 1.30m。
+  const { gz, hallY, guardEastX, archEastX } = MAIN_GATE_SPEC;
+  const cx = (guardEastX + archEastX) / 2;
+  const reader = makeMat({ color: 0x213942, roughness: 0.64 });
+  const ready = makeMat({ color: 0x62e7be, emissive: 0x25c88b, emissiveIntensity: 0.65 });
+  for (const dx of [-2.70, -1.44, 1.44, 2.70]) {
+    const x = cx + dx;
+    landmarkBox(grp, steel, x, hallY + 0.49, gz, 0.28, 0.98, 1.40, true);
+    landmarkBox(grp, reader, x, hallY + 1.02, gz, 0.28, 0.08, 1.40);
+    landmarkBox(grp, ready, x, hallY + 0.85, gz - 0.708, 0.16, 0.05, 0.016);
+    addCollider?.(x - 0.14, x + 0.14, gz - 0.70, gz + 0.70);
   }
 }
 
@@ -6170,6 +6379,90 @@ function buildSmallGateAndCultureWall(parent, palette, { addCollider }) {
 /**
  * 6) 校园围墙（北侧运动灯箱文化墙 + 西侧科普浮雕壁画墙 + 东隔离墙）与东南侧校外建筑中性灰体块（“不是四中的建筑”）
  */
+// 暖石浅浮雕：卷轴上下压边与几层山水远近叠色，正反两侧共用同一幅画。
+function gateReliefPanel() {
+  return gatewaySign(1280, 384, (ctx, w, h) => {
+    ctx.fillStyle = '#e3d3b7';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#9b805d';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.fillStyle = '#bc885f';
+    ctx.beginPath();
+    ctx.arc(907, 99, 45, 0, 2 * Math.PI);
+    ctx.fill();
+    for (const [offset, color] of [[0, '#cab696'], [91, '#b89e79'], [161, '#997e5b']]) {
+      ctx.beginPath();
+      ctx.moveTo(52, 329);
+      for (let x = 52; x <= w - 52; x += 4) {
+        const t = x + offset * 3;
+        const y = 147 + offset + 48 * Math.sin(t / 112) + 23 * Math.cos(t / 45) + 6 * Math.cos(t / 10);
+        ctx.lineTo(x, Math.min(329, y));
+      }
+      ctx.lineTo(w - 52, 329);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    for (const x of [38, w - 60]) {
+      ctx.fillStyle = '#967957';
+      ctx.fillRect(x, 26, 22, h - 52);
+      ctx.fillStyle = '#f0ddbc';
+      ctx.fillRect(x + 5, 36, 9, h - 72);
+    }
+  });
+}
+
+function buildGateBoundary(grp, palette, addCollider) {
+  const { wallCx, wallW, cornerX, gz, northZ, westX, baseY } = MAIN_GATE_SPEC;
+  const startX = wallCx + wallW / 2;
+  const span = cornerX - startX, cx = (startX + cornerX) / 2;
+  const stone = makeMat({ color: 0xe2d6c2, roughness: 0.90 });
+  const cap = makeMat({ color: 0xc1ae95, roughness: 0.84 });
+  const yellow = makeMat({ color: 0xffcf2a, emissive: 0xffb720, emissiveIntensity: 0.44 });
+  const fence = (name, x0, z0, x1, z1, wallH, top) => {
+    addSportsChainlinkSegment(grp, {
+      name, x0, z0, x1, z1, baseY: baseY + wallH, height: top - wallH,
+      postStep: 3.4, postColor: 0x242c2a,
+    });
+  };
+  // 石碑东端接一整跨书卷浮雕，在 -24 处实砌回折 2m，围网也随墙转角。
+  landmarkBox(grp, stone, cx, baseY + 1.30, gz, span, 2.60, 0.46, true);
+  const relief = gateReliefPanel();
+  for (const side of [-1, 1]) {
+    landmarkBox(grp, cap, cx - 0.04, baseY + 1.53, gz + side * 0.275, 4.79, 1.54, 0.09);
+    addNoticeFace(grp, relief, cx - 0.04, baseY + 1.53, gz + side * 0.336, 4.68, 1.42, side < 0 ? Math.PI : 0);
+  }
+  const turnZ = (gz + northZ) / 2;
+  landmarkBox(grp, stone, cornerX, baseY + 1.32, turnZ, 0.62, 2.64, gz - northZ, true);
+  for (const z of [northZ, gz]) {
+    landmarkBox(grp, cap, cornerX, baseY + 1.40, z, 0.76, 2.80, 0.76, true);
+    landmarkBox(grp, yellow, cornerX, baseY + 2.34, z - 0.43, 0.42, 1.68, 0.14);
+  }
+  fence('MainGate_ReliefFence', startX, gz, cornerX, gz, 2.60, 4.50);
+  fence('MainGate_ReturnFence', cornerX, gz, cornerX, northZ, 2.64, 4.50);
+  buildGatePlanter(grp, startX, cornerX - 0.31, palette.stoneLightGray);
+  addCollider?.(startX, cornerX, gz - 1.52, gz + 0.36);
+  addCollider?.(cornerX - 0.38, cornerX + 0.38, northZ - 0.50, gz + 0.38);
+
+  // 西端两道墙分别止于门卫室和原科普墙首柱，转角共用一根石柱。
+  const x0 = SMALL_GATE_X, endZ = -46;
+  landmarkBox(grp, stone, (x0 + westX) / 2, baseY + 1.20, gz, westX - x0, 2.40, 0.40, true);
+  landmarkBox(grp, stone, x0, baseY + 1.20, (gz + endZ) / 2, 0.40, 2.40, endZ - gz, true);
+  for (let i = 0; i < 4; i++) {
+    const x = THREE.MathUtils.lerp(x0, westX, i / 4);
+    landmarkBox(grp, cap, x, baseY + 1.30, gz, 0.58, 2.60, 0.58, true);
+    if (i > 0) {
+      const z = THREE.MathUtils.lerp(gz, endZ, i / 4);
+      landmarkBox(grp, cap, x0, baseY + 1.30, z, 0.58, 2.60, 0.58, true);
+    }
+  }
+  fence('MainGate_WestFence', x0, gz, westX, gz, 2.40, 4.20);
+  fence('MainGate_ScienceFence', x0, gz, x0, endZ, 2.40, 4.20);
+  addCollider?.(x0 - 0.29, westX, gz - 0.29, gz + 0.29);
+  addCollider?.(x0 - 0.29, x0 + 0.29, gz, endZ);
+}
+
 function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
   const grp = new THREE.Group();
   grp.name = 'Sanya4_PerimeterAndOffcampus';
@@ -6181,12 +6474,12 @@ function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
   const wallMat = palette.stoneWarm;
   const pierMat = makeMat({ color: 0x9aa0a8, roughness: 0.86 });
 
-  // A. 北侧操场文化石柱围墙 + 宣传展板 + 红蓝运动海报灯箱牌（还原图 5 & 图 11！）
-  const northWall = new THREE.Mesh(new THREE.BoxGeometry(92.0, 1.75, 0.36), wallMat);
-  northWall.position.set(14.0, baseY + 0.875, -64.0);
-  northWall.castShadow = true;
-  northWall.receiveShadow = true;
-  grp.add(northWall);
+  // A. 校门两翼及北操场文化墙共用转角坐标，北段从 -24 连至 60。
+  buildGateBoundary(grp, palette, addCollider);
+  const { cornerX, northEndX, northZ } = MAIN_GATE_SPEC;
+  const northWall = landmarkBox(grp, wallMat, (cornerX + northEndX) / 2, baseY + 0.875,
+    northZ, northEndX - cornerX, 1.75, 0.36, true);
+  northWall.name = 'Sanya4_NorthWall';
 
   const sportPosterTex = makeSignDataTexture(128, 192, (ctx, w, h) => {
     ctx.fillStyle = '#eef4fa';
@@ -6205,21 +6498,19 @@ function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
   const boardWhiteMat = makeMat({ color: 0xeef1f4, roughness: 0.84 });
 
   const northWallPiers = [];
-  for (let x = -30; x <= 58; x += 8.0) {
-    northWallPiers.push({ position: [x, baseY + 1.025, -64.0] });
-    if (x < 54) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.15, 0.08), boardWhiteMat);
-      panel.position.set(x + 4.0, baseY + 1.02, -63.76);
-      grp.add(panel);
-    }
-    if (x >= -22 && x <= 42 && ((x + 30) % 16 === 0)) {
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.65, 0.12), sportPosterMat);
-      sign.position.set(x, baseY + 2.95, -63.82);
-      grp.add(sign);
+  const baysNorth = 11;
+  const step = (northEndX - cornerX) / baysNorth;
+  for (let i = 1; i <= baysNorth; i++) {
+    const x = cornerX + i * step;
+    northWallPiers.push({ position: [x, baseY + 1.025, northZ] });
+    landmarkBox(grp, boardWhiteMat, x - step / 2, baseY + 1.02, northZ + 0.24, 6.4, 1.15, 0.08);
+    if (i % 2 === 0) {
+      landmarkBox(grp, boardWhiteMat, x, baseY + 2.95, northZ + 0.18, 1.15, 1.65, 0.12);
+      addNoticeFace(grp, sportPosterMat, x, baseY + 2.95, northZ + 0.254, 1.15, 1.65);
     }
   }
   addInstancedBatch(grp, 'NorthPerimeter_StonePiers', new THREE.BoxGeometry(0.58, 2.05, 0.58), pierMat, northWallPiers);
-  addCollider?.(-32.0, 60.5, -64.4, -63.6);
+  addCollider?.(cornerX, northEndX + 0.29, northZ - 0.4, northZ + 0.4);
 
   // B. 科普浮雕围墙北段与小门共轴，以首支铅笔的圆柱外沿收尾。
   const reliefTex = makeSignDataTexture(256, 128, (ctx, w, h) => {
