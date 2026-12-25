@@ -1776,8 +1776,8 @@ function buildTeachingExterior(grp, wall, collider) {
   // 北面西端用 4cm 角块包住西墙端头，东端最后 1cm 与校训墙共用。
   strip(walls, false, -45.98, 0.04, -69.50, -69.32, bottom, shoulder);
   facade(false, -45.91, -69.32, -44.51, [
-    [-67.8, -65.2, true], [-63.2, -60.6, true],
-    [-58.55, -56.85], [-54.8, -51.6], [-49.8, -46.6],
+    [-67.8, -65.2, true], [-62.6, -60.0, true], [-57.4, -54.8, true],
+    [-51.6, -48.8], [-47.8, -45.4],
   ]);
 
   // 西南角从首层端墙回接南突翼。墙顶 6cm 在腰线后退入 4cm，与蓝图咬合 2cm。
@@ -1871,7 +1871,7 @@ function buildTeachingBroadcastDesk(interior, { steel, black, red, blue, collide
 function buildTeachingWaterDispenser(interior, { steel, black, red, blue, collider }) {
   const unit = new THREE.Group();
   unit.name = 'Teaching_1F_WaterDispenser';
-  unit.position.set(-69.26, SANYA_TEACHING.floorY, -33.8);
+  unit.position.set(-61.91, SANYA_TEACHING.floorY, -34.1);
   interior.add(unit);
   const brushed = makeMat({
     map: makeSignDataTexture(256, 128, (ctx, w, h) => {
@@ -1922,7 +1922,7 @@ function buildTeachingWaterDispenser(interior, { steel, black, red, blue, collid
     unit.add(indicator);
   }
   batchLandmarkBoxes(unit);
-  collider(-69.30, -68.72, -34.75, -32.85);
+  collider(-61.95, -61.37, -35.05, -33.15);
 }
 
 /** 教学楼首层与双跑梯间，室内碰撞按玩家脚下高度分层。 */
@@ -2280,6 +2280,8 @@ function buildTeachingFirstFloor(parent) {
   }
   buildTeachingBroadcastDesk(interior, { steel, black, red, blue, collider });
   buildTeachingWaterDispenser(interior, { steel, black, red, blue, collider });
+  // 广播室北侧至男厕南墙之间拉平成一条 X=-62.0 的无窗西墙。
+  wallX(westX, -36.73, -31.40);
 
   // 独立卫生间：门扇贴室内侧，遮挡墙在入口后方，留出侧向绕行空间。
   const restroom = (label, x, z0, z1, dir) => {
@@ -2410,16 +2412,13 @@ function buildTeachingFirstFloor(parent) {
   addNoticeFace(interior, grille, neFaceInnerX - 0.07, floorY + 2.85, -34.80,
     2.50, 0.68, Math.PI / 2);
 
-  // 男厕与高一(8)班落在东北翼北段，朝南开门直入区域③过厅。
-  // 男厕南墙门洞后方的 U/L 折形挡墙，保留侧向绕行并避免直视高窗。
-  const restroomNorth = { minX: -69.32, maxX: -59.0, minZ: -45.82, maxZ: -36.8 };
-  const restroomDoor = { minX: -62.75, maxX: -61.35 };
+  // 男厕与高一(8)班共用一道隔墙，两个房间均朝区域③过厅开门。
   const northInnerZ = t.northWing.minZ + 0.18;
-  wallX(-59.0, northInnerZ, -36.8);
-  wallZ(-36.8, -69.25, -62.75);
-  wallZ(-36.8, -62.75, -61.35, floorY + 2.36, ceilingY, wall, false);
-  wallZ(-36.8, -61.35, -59.07);
-  addNoticeFace(interior, redSign('\u7537'), -62.05, floorY + 2.58, -36.70, 0.36, 0.36, 0);
+  wallX(-52.8, northInnerZ, -36.8);
+  wallZ(-36.8, -69.25, -56.05);
+  wallZ(-36.8, -56.05, -54.75, floorY + 2.36, ceilingY, wall, false);
+  wallZ(-36.8, -54.75, -52.87);
+  addNoticeFace(interior, redSign('男'), -55.40, floorY + 2.58, -36.70, 0.36, 0.36, 0);
   const wetSign = makeMat({
     map: makeSignDataTexture(864, 480, (ctx, w, h) => {
       ctx.fillStyle = '#fffdf6'; ctx.fillRect(0, 0, w, h);
@@ -2437,100 +2436,80 @@ function buildTeachingFirstFloor(parent) {
       ctx.fillText('\u6ce8\u610f\u5b89\u5168', w * 0.64, h * 0.64, w * 0.60);
     }), roughness: 0.82,
   });
-  addNoticeFace(interior, wetSign, -63.12, floorY + 2.08, -36.70, 0.54, 0.30, 0);
-  wallX(-61.35, -39.50, -36.87, floorY, ceilingY);
-  wallZ(-39.50, -64.30, -61.35, floorY, ceilingY);
-  wallX(-62.75, -38.10, -36.87, floorY, ceilingY);
+  addNoticeFace(interior, wetSign, -56.40, floorY + 2.08, -36.70, 0.54, 0.30, 0);
+  // 门洞后的三段折形挡墙保留侧向绕行空间。
+  wallX(-54.75, -39.50, -36.87, floorY, ceilingY);
+  wallZ(-39.50, -57.80, -54.75, floorY, ceilingY);
+  wallX(-56.05, -38.10, -36.87, floorY, ceilingY);
   const restroomDivider = makeMat({ color: 0xd8dde0, roughness: 0.84 });
   const dividerY = floorY + 2.05 / 2;
   box(restroomDivider, -67.25, dividerY, -45.78, 1.90, 2.05, 0.03);
   box(restroomDivider, -68.20, dividerY, -44.795, 0.05, 2.05, 1.89);
   box(restroomDivider, -66.30, dividerY, -44.795, 0.05, 2.05, 1.89);
 
-  // 高一(8)班西墙开四格大窗，公告纸朝西面向采光过道。
+  // 高一(8)班南墙从西向东为后门、长窗、前门。
   const northClass = t.rooms.northClass;
-  const classDoor = { minX: -53.20, maxX: -50.60 };
-  const westWindowZ = { minZ: -42.6, maxZ: -40.2 };
-  const westSillY = floorY + 1.15, westHeadY = floorY + 2.65;
-  wallX(northClass.minX, northInnerZ, westWindowZ.minZ, floorY, ceilingY);
-  wallX(northClass.minX, westWindowZ.minZ, westWindowZ.maxZ, floorY, westSillY);
-  wallX(northClass.minX, westWindowZ.minZ, westWindowZ.maxZ, westHeadY, ceilingY, wall, false);
-  wallX(northClass.minX, westWindowZ.maxZ, northClass.maxZ, floorY, ceilingY);
-  const westWindowZMid = (westWindowZ.minZ + westWindowZ.maxZ) * 0.5;
-  const westFrameX = northClass.minX - 0.045;
-  box(glass, northClass.minX, (westSillY + westHeadY) * 0.5, westWindowZMid,
-    0.035, westHeadY - westSillY - 0.08, westWindowZ.maxZ - westWindowZ.minZ - 0.08, false);
-  for (const z of [westWindowZ.minZ + 0.02, westWindowZ.maxZ - 0.02]) {
-    box(steel, westFrameX, (westSillY + westHeadY) * 0.5, z,
-      0.05, westHeadY - westSillY, 0.045, false);
-  }
-  for (const y of [westSillY + 0.02, westHeadY - 0.02]) {
-    box(steel, westFrameX, y, westWindowZMid,
-      0.05, 0.045, westWindowZ.maxZ - westWindowZ.minZ - 0.09, false);
-  }
-  box(steel, westFrameX, (westSillY + westHeadY) * 0.5, westWindowZMid,
-    0.038, westHeadY - westSillY, 0.045, false);
-  box(steel, westFrameX, (westSillY + westHeadY) * 0.5, westWindowZMid,
-    0.028, 0.045, westWindowZ.maxZ - westWindowZ.minZ - 0.09, false);
-  illustratedFace(northClass.minX - 0.085, 1.92, -39.35, 0.52, 0.68, (ctx, w, h) => {
-    ctx.fillStyle = '#fffefa'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#929da2'; ctx.lineWidth = Math.max(2, Math.round(w * 0.018));
-    ctx.strokeRect(w * 0.035, h * 0.025, w * 0.93, h * 0.95);
-    ctx.fillStyle = '#d9edf7'; ctx.fillRect(w * 0.055, h * 0.045, w * 0.89, h * 0.24);
-    ctx.fillStyle = '#33576a'; ctx.font = 'bold ' + Math.floor(w * 0.12) + 'px "Microsoft YaHei", "Noto Sans SC", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('\u6821\u56ed\u516c\u544a', w / 2, h * 0.165, w * 0.84);
-    ctx.fillStyle = '#d5dadd';
-    for (let i = 0; i < 4; i++) ctx.fillRect(w * 0.14, h * (0.39 + i * 0.13), w * (i === 3 ? 0.60 : 0.72), Math.max(2, h * 0.018));
-  }, -Math.PI / 2);
-
   wallX(northClass.maxX, northInnerZ, northClass.maxZ);
-  const southOpenings = [
-    { x0: -55.45, x1: -53.85, kind: 'window' },
-    { x0: classDoor.minX, x1: classDoor.maxX, kind: 'door' },
-    { x0: -49.95, x1: -48.35, kind: 'window' },
-  ];
-  let southCursor = northClass.minX;
-  for (const opening of southOpenings) {
-    if (opening.x0 > southCursor + 0.03) wallZ(-36.8, southCursor, opening.x0);
-    if (opening.kind === 'door') {
-      wallZ(-36.8, opening.x0, opening.x1, floorY + 2.36, ceilingY, wall, false);
-    } else {
-      const sillY = floorY + 1.45, headY = floorY + 2.78;
-      wallZ(-36.8, opening.x0, opening.x1, floorY, sillY);
-      wallZ(-36.8, opening.x0, opening.x1, headY, ceilingY, wall, false);
-      const mid = (opening.x0 + opening.x1) * 0.5;
-      box(glass, mid, (sillY + headY) * 0.5, -36.78,
-        opening.x1 - opening.x0 - 0.08, headY - sillY - 0.08, 0.035, false);
-      for (const x of [opening.x0 + 0.02, opening.x1 - 0.02]) {
-        box(steel, x, (sillY + headY) * 0.5, -36.735,
-          0.045, headY - sillY, 0.05, false);
-      }
-      for (const y of [sillY + 0.02, headY - 0.02]) {
-        box(steel, mid, y, -36.735, opening.x1 - opening.x0, 0.045, 0.05, false);
-      }
-    }
-    southCursor = opening.x1;
+  const classWallZ = -36.8;
+  const rearDoor = { x0: -52.32, x1: -51.38 };
+  const frontDoor = { x0: -46.62, x1: -45.68 };
+  const windowX0 = -50.85, windowX1 = -47.15, windowX = -49.00;
+  wallZ(classWallZ, -52.73, rearDoor.x0);
+  wallZ(classWallZ, rearDoor.x1, windowX0);
+  wallZ(classWallZ, windowX1, frontDoor.x0);
+  wallZ(classWallZ, frontDoor.x1, -44.57);
+
+  const sillY = floorY + 1.45, headY = floorY + 2.78;
+  wallZ(classWallZ, windowX0, windowX1, floorY, sillY);
+  wallZ(classWallZ, windowX0, windowX1, headY, ceilingY, wall, false);
+  const windowY = (sillY + headY) * 0.5, windowZ = -36.78;
+  const frameBar = 0.05, mullionWidth = 0.045;
+  const clearW = windowX1 - windowX0 - 2 * frameBar;
+  const clearH = headY - sillY - 2 * frameBar;
+  const paneW = (clearW - mullionWidth) * 0.5;
+  for (const x of [windowX0 + frameBar / 2, windowX1 - frameBar / 2]) {
+    box(steel, x, windowY, windowZ, frameBar, headY - sillY, 0.07, false);
   }
-  if (southCursor < -44.57) wallZ(-36.8, southCursor, -44.57);
-  for (const x of [classDoor.minX, classDoor.maxX]) {
-    box(darkGreen, x, floorY + 1.18, -36.76, 0.10, 2.30, 0.08);
+  for (const y of [sillY + frameBar / 2, headY - frameBar / 2]) {
+    box(steel, windowX, y, windowZ, clearW, frameBar, 0.07, false);
   }
-  const leafZ = northClass.maxZ - 0.51;
   for (const side of [-1, 1]) {
-    const hingeX = side < 0 ? classDoor.minX + 0.05 : classDoor.maxX - 0.05;
-    const leaf = box(doorWood, hingeX, floorY + 1.12, leafZ, 0.06, 2.16, 1.02);
-    addNoticeFace(leaf, blessing, side * 0.035, 0.49, 0, 0.38, 0.38, side * Math.PI / 2);
-    box(glass, hingeX + side * 0.035, floorY + 1.78, leafZ, 0.035, 0.48, 0.78, false);
-    addNoticeFace(interior, grille, hingeX + side * 0.06, floorY + 1.78, leafZ, 0.72, 0.42, side * Math.PI / 2);
+    box(glass, windowX + side * (paneW + mullionWidth) * 0.5, windowY, windowZ,
+      paneW, clearH, 0.035, false);
   }
-  const classBoard = makeMat({ map: makeClassTexture('\u9ad8\u4e00(8)\u73ed'), roughness: 0.62 });
+  // 居中竖挺比外框薄，窗内外两面均不共面。
+  box(steel, windowX, windowY, windowZ, mullionWidth, clearH, 0.05, false);
+
+  const doorTop = floorY + 2.25, grilleTop = floorY + 2.92;
+  const grilleMidY = (doorTop + grilleTop) * 0.5;
+  const leafZ = -37.25;
+  for (const { x0, x1 } of [rearDoor, frontDoor]) {
+    const center = (x0 + x1) * 0.5, doorWidth = x1 - x0;
+    wallZ(classWallZ, x0, x1, floorY + 2.96, ceilingY, wall, false);
+    for (const x of [x0, x1]) {
+      box(darkGreen, x, floorY + 1.14, classWallZ + 0.025, 0.07, 2.28, 0.10);
+    }
+    box(darkGreen, center, floorY + 2.94, classWallZ, doorWidth, 0.04, 0.15);
+    for (const x of [x0 + 0.025, x1 - 0.025]) {
+      box(steel, x, grilleMidY, classWallZ + 0.035, 0.035, grilleTop - doorTop, 0.045, false);
+    }
+    for (const y of [doorTop + 0.03, grilleMidY, grilleTop - 0.03]) {
+      box(steel, center, y, classWallZ + 0.035, doorWidth - 0.085, 0.035, 0.045, false);
+    }
+    addNoticeFace(interior, grille, center, grilleMidY, classWallZ,
+      doorWidth - 0.09, grilleTop - doorTop - 0.08, 0);
+    const hingeX = x0 + 0.04;
+    const leaf = box(doorWood, hingeX, floorY + 1.13, leafZ, 0.06, 2.16, 0.84);
+    addNoticeFace(leaf, blessing, 0.033, 0.49, 0, 0.38, 0.38, Math.PI / 2);
+    addNoticeFace(interior, motto, center, floorY + 3.13, -36.70, 0.90, 0.20, 0);
+  }
+  const classBoard = makeMat({ map: makeClassTexture('高一(8)班'), roughness: 0.62 });
   classBoard.userData._noUvCheck = true;
-  box(black, -51.90, floorY + 2.38, -36.60, 0.62, 0.48, 0.10);
-  addNoticeFace(interior, classBoard, -51.90, floorY + 2.38, -36.54, 0.58, 0.42, 0);
-  addNoticeFace(interior, classBoard, -51.90, floorY + 2.38, -36.66, 0.58, 0.42, Math.PI);
-  addNoticeFace(interior, makePlaque('\u539a\u5fb7\u535a\u5b66  \u6c42\u5b9e\u521b\u65b0'), -51.90,
-    floorY + 2.96, -36.68, 2.40, 0.30, 0);
+  box(black, -51.12, floorY + 2.34, -36.60, 0.48, 0.48, 0.10);
+  addNoticeFace(interior, classBoard, -51.12, floorY + 2.34, -36.54, 0.44, 0.42, 0);
+  addNoticeFace(interior, classBoard, -51.12, floorY + 2.34, -36.66, 0.44, 0.42, Math.PI);
+  addNoticeFace(interior, makePlaque('厚德博学 求实创新'), windowX,
+    floorY + 3.04, -36.68, 2.40, 0.30, 0);
   box(blackboard, -44.90, floorY + 1.90, -41.3, 0.05, 1.42, 2.35);
 
   const addApproachFlight = (name, { outerX, innerX, minZ: z0, maxZ: z1, steps: count }) => {
@@ -2754,17 +2733,17 @@ function buildTeachingFirstFloor(parent) {
     box(darkGreen, x, floorY + y, cultureBackZ, width + 0.04, height + 0.04, 0.04);
     illustratedFace(x, y, cultureFaceZ, width, height, draw, 0, 320);
   };
-  culturePanel(-67.16, 1.56, 0.58, 1.06, culturePortrait('老子'));
-  culturePanel(-66.44, 1.56, 0.58, 1.06, culturePortrait('墨子'));
-  culturePanel(-65.60, 1.54, 0.84, 0.88, (ctx, w, h) => {
+  culturePanel(-60.27, 1.56, 0.56, 1.06, culturePortrait('老子'));
+  culturePanel(-59.57, 1.56, 0.56, 1.06, culturePortrait('墨子'));
+  culturePanel(-58.75, 1.54, 0.82, 0.88, (ctx, w, h) => {
     drawPanelBase(ctx, w, h);
     print(ctx, '思', w * 0.50, h * 0.54, Math.floor(h * 0.68), '#282b2a', inkFont);
     ctx.strokeStyle = '#b43327'; ctx.lineWidth = 3;
     ctx.strokeRect(w * 0.78, h * 0.72, w * 0.12, h * 0.16);
     print(ctx, '印', w * 0.84, h * 0.80, Math.max(12, Math.floor(h * 0.09)), '#b43327', inkFont);
   });
-  culturePanel(-64.76, 1.56, 0.58, 1.06, culturePortrait('孟子'));
-  culturePanel(-64.04, 1.56, 0.58, 1.06, culturePortrait('孔子'));
+  culturePanel(-57.93, 1.56, 0.56, 1.06, culturePortrait('孟子'));
+  culturePanel(-57.23, 1.56, 0.56, 1.06, culturePortrait('孔子'));
   const drawMeanderStrip = (ctx, w, h) => {
     ctx.strokeStyle = '#756b83'; ctx.lineWidth = Math.max(2, Math.round(h * 0.18));
     ctx.lineJoin = 'miter'; ctx.lineCap = 'square';
@@ -2776,7 +2755,7 @@ function buildTeachingFirstFloor(parent) {
     ctx.lineTo(w * 0.82, h * 0.50); ctx.lineTo(w * 0.97, h * 0.50); ctx.stroke();
   };
   // 「思」上方用透明窗格眉框；墙体两端的回纹分作错高短条。
-  illustratedFace(-65.60, 2.18, -36.66, 0.86, 0.34, (ctx, w, h) => {
+  illustratedFace(-58.75, 2.18, -36.66, 0.86, 0.34, (ctx, w, h) => {
     ctx.fillStyle = '#756b83';
     ctx.beginPath();
     ctx.moveTo(w * 0.04, h * 0.94); ctx.lineTo(w * 0.09, h * 0.48);
@@ -2796,20 +2775,20 @@ function buildTeachingFirstFloor(parent) {
     ctx.moveTo(w * 0.66, h * 0.53); ctx.lineTo(w * 0.66, h * 0.85);
     ctx.moveTo(w * 0.28, h * 0.69); ctx.lineTo(w * 0.72, h * 0.69); ctx.stroke();
   }, 0, 320, 0.3);
-  for (const x of [-67.62, -63.58]) {
-    for (const y of [2.06, 2.16]) {
-      illustratedFace(x, y, cultureStripZ, 0.36, 0.045, drawMeanderStrip, 0, 640, 0.3);
+  for (const [x, lowY] of [[-60.72, 2.06], [-56.78, 2.11]]) {
+    for (const y of [lowY, lowY + 0.10]) {
+      illustratedFace(x, y, cultureStripZ, 0.20, 0.045, drawMeanderStrip, 0, 640, 0.3);
     }
   }
 
   // 男厕门洞西侧的灰色设备门与2×6薄荷绿金属储物柜。
   const deviceFrame = makeMat({ color: 0x5e686f, roughness: 0.72, metalness: 0.18 });
   const devicePanel = makeMat({ color: 0xcbd1d3, roughness: 0.82, metalness: 0.06 });
-  box(deviceFrame, -68.45, floorY + 1.09, -36.70, 0.94, 2.18, 0.04);
-  box(devicePanel, -68.45, floorY + 1.09, -36.69, 0.82, 2.06, 0.03);
-  box(steel, -68.82, floorY + 1.12, -36.665, 0.025, 0.18, 0.035);
-  box(mint, -65.60, floorY + 0.47, -36.52, 4.20, 0.94, 0.38, false);
-  illustratedFace(-65.60, 0.47, -36.31, 4.04, 0.78, (ctx, w, h) => {
+  box(deviceFrame, -61.40, floorY + 1.09, -36.705, 0.90, 2.18, 0.03);
+  box(devicePanel, -61.40, floorY + 1.09, -36.675, 0.78, 2.06, 0.02);
+  box(steel, -61.76, floorY + 1.12, -36.65, 0.025, 0.18, 0.035);
+  box(mint, -58.75, floorY + 0.47, -36.52, 4.00, 0.94, 0.38, false);
+  illustratedFace(-58.75, 0.47, -36.31, 3.84, 0.78, (ctx, w, h) => {
     ctx.fillStyle = '#9ed8c5'; ctx.fillRect(0, 0, w, h);
     const gapX = w * 0.018, gapY = h * 0.055;
     const cellW = (w - gapX * 7) / 6, cellH = (h - gapY * 3) / 2;
@@ -2826,11 +2805,11 @@ function buildTeachingFirstFloor(parent) {
       }
     }
   }, 0, 260);
-  collider(-67.72, -63.48, -36.73, -36.32);
+  collider(-60.77, -56.73, -36.73, -36.32);
 
   // 男厕门洞东侧两块椭圆形顶底浅米咖国学大竖牌，法在西、墨在东。
   const lawPanel = (x, label) => {
-    illustratedFace(x, 1.48, -36.66, 0.56, 1.24, (ctx, w, h) => {
+    illustratedFace(x, 1.48, -36.66, 0.54, 1.22, (ctx, w, h) => {
       ctx.fillStyle = '#f4ead2';
       ctx.strokeStyle = '#7b6652'; ctx.lineWidth = Math.max(2, Math.round(w * 0.012));
       ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w * 0.43, h * 0.47, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -2844,26 +2823,26 @@ function buildTeachingFirstFloor(parent) {
       ctx.lineTo(sx, sy + r); ctx.quadraticCurveTo(sx, sy, sx + r, sy); ctx.closePath(); ctx.fill();
       print(ctx, label, w / 2, h * 0.19, Math.max(18, Math.floor(h * 0.14)), '#fffdf4', inkFont);
       const smallSize = Math.max(11, Math.floor(h * 0.055));
-      for (const [i, char] of ['經', '典', '錄'].entries()) print(ctx, char, w * 0.46, h * (0.39 + i * 0.085), smallSize, '#5b4635', inkFont);
+      for (const [i, char] of ['经', '典', '录'].entries()) print(ctx, char, w * 0.46, h * (0.39 + i * 0.085), smallSize, '#5b4635', inkFont);
       for (const [i, char] of ['修', '身', '立', '德'].entries()) print(ctx, char, w * 0.64, h * (0.36 + i * 0.075), smallSize, '#5b4635', inkFont);
       ctx.fillStyle = '#b43327'; ctx.fillRect(w * 0.39, h * 0.77, w * 0.22, h * 0.12);
       print(ctx, '印', w / 2, h * 0.83, Math.max(11, Math.floor(h * 0.075)), '#fff6e6', inkFont);
     }, 0, 320, 0.35);
     for (const side of [-1, 1]) {
-      illustratedFace(x + side * 0.33, 1.48, cultureStripZ, 0.08, 0.06,
+      illustratedFace(x + side * 0.29, 1.48, cultureStripZ, 0.06, 0.06,
         drawMeanderStrip, 0, 640, 0.3);
     }
   };
-  lawPanel(-60.58, '法');
-  lawPanel(-59.82, '墨');
+  lawPanel(-54.12, '法');
+  lawPanel(-53.40, '墨');
 
-  // 高一(8)班南墙东段的落地透明玻璃画作展柜，归回东窗与北门洞柱之间。
-  const cabinetX = -46.70, cabinetZ = -36.48;
+  // 落地画作展柜贴北楼梯北墙，玻璃朝北，白色背板靠南。
+  const cabinetX = -50.80, cabinetZ = -32.11;
   box(steel, cabinetX, floorY + 0.05, cabinetZ, 2.20, 0.10, 0.44, false);
   box(steel, cabinetX, floorY + 2.05, cabinetZ, 2.20, 0.10, 0.44, false);
-  box(wall, cabinetX, floorY + 1.05, -36.68, 2.08, 1.89, 0.03, false);
-  for (const x of [-47.72, -45.68]) {
-    for (const z of [-36.65, -36.31]) box(steel, x, floorY + 1.05, z, 0.06, 1.89, 0.06, false);
+  box(wall, cabinetX, floorY + 1.05, -31.91, 2.08, 1.89, 0.03, false);
+  for (const x of [cabinetX - 1.02, cabinetX + 1.02]) {
+    for (const z of [-32.28, -31.96]) box(steel, x, floorY + 1.05, z, 0.06, 1.89, 0.06, false);
   }
   for (const y of [0.35, 0.98, 1.61]) {
     box(steel, cabinetX, floorY + y, cabinetZ, 1.96, 0.04, 0.36, false);
@@ -2884,12 +2863,12 @@ function buildTeachingFirstFloor(parent) {
   };
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 2; col++) {
-      illustratedFace(-47.23 + col * 1.06, 0.52 + row * 0.63, -36.50, 0.94, 0.36,
-        watercolor(row * 2 + col), 0, 240);
+      illustratedFace(-51.33 + col * 1.06, 0.56 + row * 0.63, -32.09, 0.94, 0.36,
+        watercolor(row * 2 + col), Math.PI, 240);
     }
   }
-  box(glass, cabinetX, floorY + 1.05, -36.265, 2.10, 1.89, 0.01, false);
-  collider(-47.82, -45.58, -36.72, -36.24);
+  box(glass, cabinetX, floorY + 1.05, -32.325, 2.10, 1.89, 0.01, false);
+  collider(-51.92, -49.68, -32.35, -31.87);
 
   // 办公室内档案柜从门外可见，柜体与把手均留在室内。
   wallLabel('办公室', officeDoorX, floorY + 2.78, -1.75, 1.30, 0.40, Math.PI);
