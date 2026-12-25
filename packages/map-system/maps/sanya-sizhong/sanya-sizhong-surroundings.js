@@ -27,6 +27,9 @@ import { PLAN } from './sanya-sizhong-plan.js';
 import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
 import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormitory.js';
 
+// 花架地台的模型与脚下高度采样共用同一外轮廓。
+export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
+
 function makeDataTex(w, h, drawFn) {
   let data = new Uint8Array(w * h * 4);
   if (typeof document !== 'undefined') {
@@ -498,7 +501,6 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     { species: 'willow',   x: -10.0, z: 53.5, base: siteY, height: 10.0, crownR: 3.8 },
     { species: 'huai',     x:   2.0, z: 54.0, base: siteY, height: 10.6, crownR: 3.9 },
     { species: 'sycamore', x:  14.0, z: 54.5, base: siteY, height:  9.8, crownR: 3.7 },
-    { species: 'shrub',    x: -45.5, z: -24.5, base: siteY, height: 1.35, crownR: 1.25 },
     { species: 'shrub',    x:  50.5, z: -34.0, base: siteY, height: 1.40, crownR: 1.30 },
     { species: 'shrub',    x: -51.0, z: -53.5, base: siteY, height: 1.30, crownR: 1.20 },
   ];
@@ -563,7 +565,12 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     if (wx >= -36.5 && wx <= 53.5 && wz >= -64.8 && wz <= -19.8) return sportsY + 0.055;
     if (wx >= -38.8 && wx <= -29.6 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
     if (wx >= -41.1 && wx <= 6.5   && wz >= 15.2  && wz <= 30.4) return sportsY + 0.055;
-    return sampleCompiledY(wx, wz);
+    // 仅在亭子外缘的 18cm 内过渡，避开北侧值班亭、东侧树池和南侧教学楼台阶。
+    const deck = TEACHING_PAVILION_DECK;
+    const edge = Math.max(Math.abs(wx - deck.x) - deck.width / 2, Math.abs(wz - deck.z) - deck.depth / 2);
+    if (edge <= 0) return walkY + deck.height;
+    const ground = sampleCompiledY(wx, wz);
+    return edge < 0.18 ? THREE.MathUtils.lerp(walkY + deck.height, ground, edge / 0.18) : ground;
   };
 
   return { group, prefabStats: stats, cozyTrees, siteCompiled, getGroundY };
