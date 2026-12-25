@@ -559,14 +559,14 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   const wallZ = 32.55;
   const wallMid = (west.maxX + east.minX) / 2;
   const span = east.minX - west.maxX;
-  const pitch = (span - 0.36) / 10;
+  const pitch = (span - 0.36) / 8;
   addBox('Dorm_TileDado', tileMat, wallMid, 1.11, wallZ, span, 0.52, 0.25);
   addBox('Dorm_WindowSill', tileMat, wallMid, 1.845, wallZ, span, 0.15, 0.36);
-  for (let i = 0; i <= 10; i++) {
+  for (let i = 0; i <= 8; i++) {
     const x = west.maxX + 0.18 + i * pitch;
     addBox('Dorm_VentPier', tileMat, x, 1.57, wallZ, 0.36, 0.40, 0.25);
     addBox('Dorm_TilePier', tileMat, x, 2.82, wallZ, 0.36, 1.80, 0.34);
-    if (i === 10) continue;
+    if (i === 8) continue;
     for (let j = 1; j <= 23; j++) {
       addBox('Dorm_VentBar', railMat, x + 0.18 + j * (pitch - 0.36) / 24,
         1.57, wallZ, 0.022, 0.40, 0.022, { ...dim, geometry: pipe });
@@ -580,10 +580,20 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     addBox('Dorm_GreenScreen', leafMat, x + pitch / 2, 2.82, wallZ, pitch - 0.48, 1.68, 1,
       { ...dim, geometry: unitPlane });
   }
-  for (const [a, b] of [[d.minX, west.minX], [east.maxX, d.maxX]]) {
-    addBox('Dorm_EntryPier', tileMat, (a + b) / 2, (diningY + 3.72) / 2, wallZ,
-      b - a, 3.72 - diningY, 0.34);
+  // 东端墙兼作末端柱，三跨的矮墙仅填充柱间净宽。
+  const eastEnd = d.maxX - 0.36;
+  const eastPitch = (eastEnd - east.maxX) / 3;
+  for (let i = 0; i < 3; i++) {
+    const start = east.maxX + i * eastPitch;
+    const x = start + (eastPitch + 0.38) / 2;
+    addBox('Dorm_EastPorchPier', tileMat, start + 0.19, (diningY + 3.72) / 2, wallZ, 0.38, 3.72 - diningY, 0.34);
+    addBox('Dorm_EastPorchDado', tileMat, x, diningY + 0.24, wallZ, eastPitch - 0.38, 0.48, 0.25);
+    addBox('Dorm_EastPorchSill', tileMat, x, diningY + 0.52, wallZ, eastPitch - 0.38, 0.08, 0.32);
   }
+  addBox('Dorm_EntryPier', tileMat, (d.minX + west.minX) / 2, (diningY + 3.72) / 2, wallZ,
+    west.minX - d.minX, 3.72 - diningY, 0.34);
+  // 东端墙从 Z=32.45 起，柱头仅补北面，避免重复砌墙。
+  addBox('Dorm_EntryPier', tileMat, d.maxX - 0.18, (diningY + 3.72) / 2, 32.41, 0.36, 3.72 - diningY, 0.08);
   addBox('Dorm_NorthBeam', tileMat, midX, 3.835, wallZ, width, 0.23, 0.43);
   // 顶板从室内仰视可见，俯视剖切时不会遮住玩家。
   addBox('Dorm_CorridorCeiling', wallMat, midX, ceilingY, 34.04, width, 2.55, 1,
@@ -722,29 +732,53 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
       solid('Dorm_FireJamb', tileMat, (a + b) / 2, frontZ, b - a, clearH, 0.20);
     }
     addBox('Dorm_FireLintel', tileMat, doorX, 3.45, frontZ, 2.20, 0.60, 0.20);
-    // 右扇朝走廊半开，沿门扇分段碰撞，避开上行跑。
-    const angle = -Math.PI * 0.36;
-    const hingeZ = frontZ - 0.12;
-    const dx = -Math.cos(angle);
-    const dz = Math.sin(angle);
-    addBox('Dorm_FireDoor', wallMat, hingeX + dx * 0.51, 2.0, hingeZ + dz * 0.51,
-      1.02, 2.24, 0.07, { rotation: [0, angle, 0] });
-    for (let i = 0; i < 6; i++) {
-      const t = (i + 0.5) * 0.17;
-      const x = hingeX + dx * t;
-      const z = hingeZ + dz * t;
-      diningBlocks.push([x - 0.075, x + 0.075, z - 0.10, z + 0.10]);
+    if (sx === eastStair) {
+      // 门扇和碰撞共用世界平面方向，Three.js 的 Y 轴旋转与平面角符号相反。
+      const hingeZ = frontZ - 0.12;
+      for (const [pivot, degrees] of [[doorX - 1.10, -125], [hingeX, -62]]) {
+        const angle = degrees * Math.PI / 180;
+        const dx = Math.cos(angle), dz = Math.sin(angle);
+        const rotation = [0, -angle, 0];
+        addBox('Dorm_EastFireDoorLeaf', wallMat, pivot + dx * 0.52, diningY + 1.15, hingeZ + dz * 0.52,
+          1.04, 2.24, 0.065, { rotation });
+        for (let i = 0; i < 8; i++) {
+          const t = (i + 0.5) * 0.13;
+          const x = pivot + dx * t, z = hingeZ + dz * t;
+          const rx = Math.abs(dx) * 0.065 + Math.abs(dz) * 0.0325;
+          const rz = Math.abs(dz) * 0.065 + Math.abs(dx) * 0.0325;
+          diningBlocks.push([x - rx, x + rx, z - rz, z + rz]);
+        }
+        for (const y of [0.30, 1.12, 1.94]) {
+          addBox('Dorm_EastFireHinge', railMat, pivot, diningY + y, hingeZ, 0.038, 0.16, 0.038, { ...dim, geometry: pipe });
+        }
+        addBox('Dorm_EastFireHandle', railMat, pivot + dx * 0.87, diningY + 1.06, hingeZ + dz * 0.87,
+          0.15, 0.05, 0.20, { ...dim, rotation });
+      }
+    } else {
+      // 右扇朝走廊半开，沿门扇分段碰撞，避开上行跑。
+      const angle = -Math.PI * 0.36;
+      const hingeZ = frontZ - 0.12;
+      const dx = -Math.cos(angle);
+      const dz = Math.sin(angle);
+      addBox('Dorm_FireDoor', wallMat, hingeX + dx * 0.51, 2.0, hingeZ + dz * 0.51,
+        1.02, 2.24, 0.07, { rotation: [0, angle, 0] });
+      for (let i = 0; i < 6; i++) {
+        const t = (i + 0.5) * 0.17;
+        const x = hingeX + dx * t;
+        const z = hingeZ + dz * t;
+        diningBlocks.push([x - 0.075, x + 0.075, z - 0.10, z + 0.10]);
+      }
+      for (const y of [1.12, 2.0, 2.88]) {
+        addBox('Dorm_FireHinge', railMat, hingeX, y, hingeZ, 0.045, 0.16, 0.045, { ...dim, geometry: pipe });
+      }
+      addBox('Dorm_FireHandle', railMat, hingeX + dx * 0.88, 1.90, hingeZ + dz * 0.88,
+        0.075, 0.06, 0.24, { ...dim, rotation: [0, angle, 0] });
+      for (const offset of [1.18, 1.48]) {
+        addBox('Dorm_Extinguisher', fireRed, sx + offset, 1.16, 35.05, 0.115, 0.62, 0.115, { ...dim, geometry: pipe });
+        addBox('Dorm_ExtinguisherGrip', black, sx + offset, 1.52, 35.05, 0.18, 0.10, 0.065, dim);
+      }
+      diningBlocks.push([sx + 1.06, sx + 1.60, 34.93, 35.17]);
     }
-    for (const y of [1.12, 2.0, 2.88]) {
-      addBox('Dorm_FireHinge', railMat, hingeX, y, hingeZ, 0.045, 0.16, 0.045, { ...dim, geometry: pipe });
-    }
-    addBox('Dorm_FireHandle', railMat, hingeX + dx * 0.88, 1.90, hingeZ + dz * 0.88,
-      0.075, 0.06, 0.24, { ...dim, rotation: [0, angle, 0] });
-    for (const offset of [1.18, 1.48]) {
-      addBox('Dorm_Extinguisher', fireRed, sx + offset, 1.16, 35.05, 0.115, 0.62, 0.115, { ...dim, geometry: pipe });
-      addBox('Dorm_ExtinguisherGrip', black, sx + offset, 1.52, 35.05, 0.18, 0.10, 0.065, dim);
-    }
-    diningBlocks.push([sx + 1.06, sx + 1.60, 34.93, 35.17]);
     for (const side of [-1, 1]) {
       solid('Dorm_StairSide', wallMat, sx + side * (opening + 0.05), 38.35, 0.10, clearH, 6.10);
     }
@@ -783,6 +817,49 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     ctx.fillText(text, x, y, maxWidth);
   };
 
+  // 东入口：桶盖、桶身和轮子共用首层占地，柱上的告示朝走廊。
+  const eastPanel = (name, mat, x, y, z, w, h) =>
+    panel('Canteen_' + name, mat, x, diningY + y, z, w, h, Math.PI / 2);
+  const binX = -4.85, binZ = 33.01;
+  part('EastSortingBin', green, binX, 0.43, binZ, 0.46, 0.68, 0.44);
+  part('EastSortingBinLid', green, binX, 0.805, binZ, 0.50, 0.07, 0.48);
+  for (const dx of [-0.20, 0.20]) {
+    part('EastBinWheel', black, binX + dx, 0.07, binZ - 0.17, 0.07, 0.065, 0.07,
+      { ...dim, geometry: pipe, rotation: [0, 0, Math.PI / 2] });
+  }
+  block(binX, binZ, 0.50, 0.48);
+  panel('Dorm_BinLabel', sign('可回收物', '#f4f8ed', '#17724b'), binX, diningY + 0.54, binZ + 0.245, 0.34, 0.13, 0);
+  panel('Dorm_PierNotice', notice('宿舍管理须知', '#246ca3', 1), east.maxX + 0.19, diningY + 1.65, wallZ + 0.195, 0.32, 0.46, 0);
+
+  const stairPlaque = artwork(480, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#20558d'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff9d6'; ctx.fillRect(10, 10, w - 20, h - 20);
+    lettering(ctx, '男生宿舍', w / 2, h / 2, 100, '#143c74', w - 30);
+  });
+  const fireMap = artwork(396, 480, (ctx, w, h) => {
+    ctx.fillStyle = '#bf2d31'; ctx.fillRect(0, 0, w, h);
+    lettering(ctx, '消防疏散示意图', w / 2, 47, 44, '#fff', w - 28);
+    ctx.fillStyle = '#fff9eb'; ctx.fillRect(20, 90, w - 40, 276);
+    ctx.strokeStyle = '#566574'; ctx.lineWidth = 5;
+    for (let i = 0; i < 5; i++) ctx.strokeRect(37 + i * 64, 112, 64, 126);
+    lettering(ctx, '←   安全出口   →', w / 2, 296, 36, '#19844e', w - 66);
+    lettering(ctx, '保持通道畅通  ·  火警 119', w / 2, 420, 30, '#fff', w - 30);
+  });
+  panel('Dorm_EastStairPlaque', stairPlaque, eastStair - 0.35, diningY + 2.48, frontZ - 0.12, 1.08, 0.36);
+  addBox('Dorm_EastSafetyFrame', steel, eastStair + 1.38, diningY + 1.65, frontZ - 0.14, 1.01, 1.21, 0.04, dim);
+  panel('Dorm_EastSafetyBoard', fireMap, eastStair + 1.38, diningY + 1.65, frontZ - 0.185, 0.95, 1.15);
+  const warning = artwork(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.beginPath(); ctx.moveTo(128, 10); ctx.lineTo(246, 235); ctx.lineTo(10, 235); ctx.closePath();
+    ctx.fillStyle = '#ffda25'; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = '#171916'; ctx.stroke();
+    lettering(ctx, '!', 128, 123, 106, '#151718', 65);
+    lettering(ctx, '注意安全', 128, 201, 36, '#151718', 180);
+  });
+  const boxX = eastStair - opening + 0.12;
+  part('StairPowerBox', trimMat, boxX, 1.60, 36.10, 0.16, 0.50, 0.40);
+  eastPanel('StairPowerWarning', warning, boxX + 0.105, 1.60, 36.10, 0.31, 0.31);
+  block(boxX, 36.10, 0.16, 0.40);
+
   // 图 5：凳腿与桌下横梁连成两个侧架，斜撑的两端分别落在凳架和桌底。
   const cleanPlate = sign('光 盘 行 动', '#258049', '#fffbdc');
   const diningSet = (x, z, w) => {
@@ -808,7 +885,10 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     for (const z of [37.5, 40.8, 44.1]) diningSet(x, z, 3.45);
   }
   for (const x of [-3.45, -0.45, 2.55]) {
-    for (const z of [37.3, 40.9, 44.5]) diningSet(x, z, 1.95);
+    for (const z of [37.3, 40.9, 44.5]) {
+      if (x === 2.55 && z === 37.3) continue;
+      diningSet(x, z, 1.95);
+    }
   }
 
   // 厨房两面共用推拉窗截面。北面沿 X 展开，西面沿 +Z 依次排 1–4 号窗。
@@ -839,21 +919,26 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     piece('CounterHeader', tileMat, mid, (1.98 + clearH) / 2, 0.04, length, clearH - 1.98, 0.16);
   };
 
-  solid('Canteen_KitchenEast', tileMat, -9.29, 40.775, 0.18, clearH, 10.95);
+  // 东隔墙在售饭区留真洞口，避免整面实墙穿过玻璃。
+  const kitchenEast = -13.60;
+  for (const [a, b] of [[frontZ, 36.2], [43.4, 46.26]]) {
+    solid('Canteen_KitchenEast', tileMat, kitchenEast, (a + b) / 2, 0.16, clearH, b - a);
+  }
   solid('Canteen_CornerPier', tileMat, kitchenX, 35.56, 0.56, clearH, 0.56);
   solid('Canteen_MonitorPier', tileMat, kitchenX, 44.20, 0.50, clearH, 0.50);
   for (const [a, b] of [[35.84, 35.95], [44.45, 44.60], [46.10, 46.25]]) {
     solid('Canteen_Jamb', tileMat, kitchenX, (a + b) / 2, 0.26, clearH, b - a);
   }
-  slidingCounter(false, -20.92, -9.38, 12);
+  slidingCounter(false, -20.92, -13.70, 8);
   slidingCounter(true, 35.95, 43.95, 8);
   slidingCounter(true, 44.60, 46.10, 2);
 
   const menu = notice('菜单 · 菜价公示', '#22659a', 5);
-  for (const x of [-19, -15.15, -11.30]) {
-    part('MenuBoard', trimMat, x, 2.43, 35.25, 3.78, 0.76, 0.10);
-    panel('Canteen_Menu', menu, x, diningY + 2.43, 35.16, 3.70, 0.70);
-    solid('Canteen_PrepTable', railMat, x, 36.22, 3.55, 0.90, 0.68);
+  // 备餐台收在西窗备餐架和东窗背板之间，灯具与菜单仍对齐北窗。
+  for (const [x, prepX, prepWidth] of [[-19.1, -18.62, 2.20], [-15.4, -15.65, 2.48]]) {
+    part('MenuBoard', trimMat, x, 2.43, 35.21, 3.36, 0.76, 0.05);
+    panel('Canteen_Menu', menu, x, diningY + 2.43, 35.16, 3.30, 0.70);
+    solid('Canteen_PrepTable', railMat, prepX, 36.22, prepWidth, 0.90, 0.68);
     part('PrepLight', lampMat, x, clearH - 0.06, 36.55, 2.45, 0.085, 0.14);
   }
   const swipe = makeMat({ color: 0x508de1, emissive: 0x276dff, emissiveIntensity: 0.52 });
@@ -887,6 +972,123 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     }
     part('KitchenLight', lampMat, -19.2, clearH - 0.06, z + 0.7, 0.14, 0.085, 1.50);
   }
+
+  // 原梯井侧墙止于 Z=41.40，接到南墙内表面，覆盖梯井后墙侧边。
+  const passageWallX = eastStair - opening - 0.05;
+  solid('Dorm_EastPassageWall', tileMat, passageWallX, 43.83, 0.10, clearH, 4.86);
+
+  // 两组窗口共用黑石台面和错轨推拉窗。局部正向分别朝东、朝北。
+  const passageCounter = (eastFacing, start, end, count) => {
+    const mid = (start + end) / 2, length = end - start;
+    const bay = length / count;
+    const piece = (name, mat, u, y, offset, w, h, depth) => {
+      if (eastFacing) part(name, mat, kitchenEast + offset, y, u, depth, h, w);
+      else part(name, mat, u, y, 45.35 - offset, w, h, depth);
+    };
+    piece('PassageBase', tileMat, mid, 0.46, 0, length, 0.92, 0.20);
+    piece('PassageGranite', black, mid, 0.97, 0.06, length, 0.10, 0.52);
+    if (eastFacing) block(kitchenEast + 0.06, mid, 0.52, length);
+    else block(mid, 45.29, length, 0.52);
+    for (const y of [1.05, 1.93]) piece('PassageRail', black, mid, y, 0, length, 0.06, 0.16);
+    for (let i = 0; i <= count; i++) {
+      const edge = i === 0 || i === count;
+      const u = start + i * bay;
+      const post = u + (i === 0 ? 0.02 : i === count ? -0.02 : 0);
+      piece('PassagePost', black, post, 1.49, 0, edge ? 0.04 : 0.08, 0.82, 0.14);
+      if (i === count) continue;
+      for (const side of [-1, 1]) {
+        const sash = u + bay / 2 + side * (bay / 4 - 0.02);
+        piece('PassageSlidingGlass', glassMat, sash, 1.49, side * 0.035, bay / 2 - 0.04, 0.82, 0.022);
+      }
+      piece('PassageGrip', black, u + bay / 2, 1.49, 0.085, 0.045, 0.82, 0.03);
+    }
+    if (eastFacing) {
+      piece('PassageHeader', tileMat, mid, (1.96 + clearH) / 2, 0, length, clearH - 1.96, 0.16);
+    } else {
+      piece('PassageTransom', doorMat, mid, 2.22, 0, length, 0.52, 0.06);
+      for (const x of [start + 0.04, mid, end - 0.04]) piece('TransomBar', black, x, 2.22, 0.075, 0.06, 0.52, 0.04);
+      piece('PassageLintel', tileMat, mid, (2.48 + clearH) / 2, 0, length, clearH - 2.48, 0.16);
+    }
+  };
+  passageCounter(true, 36.2, 43.4, 4);
+  passageCounter(false, -12.02, -9.02, 2);
+  part('PassagePrepBacking', hallBacker, -14.30, 1.49, 39.80, 0.06, 1.32, 7.20);
+  block(-14.30, 39.80, 0.06, 7.20);
+  const passageLed = artwork(1024, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#180f14'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#562326';
+    for (let x = 2; x < w; x += 7) {
+      for (let y = 2; y < h; y += 7) ctx.fillRect(x, y, 4, 4);
+    }
+  });
+  part('EastPassageLedFrame', black, -13.465, 2.25, 39.80, 0.06, 0.50, 7.12);
+  eastPanel('EastPassageLED', passageLed, -13.41, 2.25, 39.80, 7.04, 0.44);
+  eastPanel('EastPassageSlogan', sign('文明就餐  礼貌待人', '#fffdf5', '#b5212c'), -13.49, 2.70, 39.80, 7.10, 0.32);
+  const publicBoard = artwork(1536, 420, (ctx, w, h) => {
+    ctx.fillStyle = '#15679e'; ctx.fillRect(0, 0, w, h);
+    lettering(ctx, '三亚市第四中学食堂信息公示', w / 2, 44, 58, '#fff', w - 60);
+    const titles = ['管理制度', '从业人员健康证', '营业执照', '投诉举报电话'];
+    titles.forEach((title, i) => {
+      const x = i * 380 + 14;
+      ctx.fillStyle = '#eff8ff'; ctx.fillRect(x, 86, 368, 320);
+      lettering(ctx, title, x + 184, 128, 34, '#125a91', 342);
+      if (i === 3) {
+        lettering(ctx, '12345 · 12315', x + 184, 265, 48, '#b02933', 334);
+      } else if (i === 1) {
+        for (let j = 0; j < 6; j++) {
+          const u = x + 12 + (j % 3) * 116, v = 174 + Math.floor(j / 3) * 110;
+          ctx.fillStyle = '#c4e1ee'; ctx.fillRect(u, v, 108, 86);
+          ctx.fillStyle = '#7b9aac'; ctx.fillRect(u + 8, v + 15, 30, 48);
+          for (let k = 0; k < 3; k++) ctx.fillRect(u + 48, v + 20 + k * 14, 48, 5);
+        }
+      } else {
+        ctx.fillStyle = '#708ca0';
+        for (let j = 0; j < 10; j++) ctx.fillRect(x + 20, 178 + j * 21, 310 - (j % 3) * 32, 6);
+      }
+    });
+  });
+  part('EastPassagePublicBoardFrame', steel, -8.92, 1.82, 40.20, 0.05, 1.50, 5.30);
+  westPanel('EastPassagePublicBoard', publicBoard, -8.97, 1.82, 40.20, 5.20, 1.42);
+  const pennant = artwork(240, 440, (ctx, w, h) => {
+    ctx.fillStyle = '#901d29'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f8cc59'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, w - 20, h - 20);
+    [...'文明服务'].forEach((c, i) => lettering(ctx, c, w / 2, 73 + i * 98, 72, '#ffda6c', 96));
+  });
+  const gold = makeMat({ color: 0xedba45, roughness: 0.65 });
+  for (const z of [36.6, 43.5]) {
+    westPanel('EastPassageBanner', pennant, -8.93, 1.91, z, 0.78, 1.43);
+    part('BannerRod', gold, -8.93, 2.66, z, 0.05, 0.05, 0.88);
+    for (let i = -9; i <= 9; i++) {
+      part('BannerFringe', gold, -8.93, 1.14, z + i * 0.04, 0.03, 0.11, 0.025);
+    }
+  }
+  westPanel('EastPassageNotice', notice('食品安全 十不准 / 十必须', '#15679e', 2), -8.91, 1.66, 35.75, 0.64, 0.87);
+  part('EastPassageSpeaker', wallMat, -8.99, 2.55, 35.56, 0.18, 0.38, 0.31);
+  for (let i = -3; i <= 3; i++) part('SpeakerSlot', legMat, -9.105, 2.55 + i * 0.04, 35.56, 0.01, 0.015, 0.24);
+  part('EastPassagePowerBox', trimMat, -8.97, 2.55, 35.97, 0.14, 0.36, 0.34);
+
+  // 南端尽头严格还原图三：左（东）为横向售饭窗与不锈钢矮凳，右（西）为通向西侧后厨的微开深色门。
+  for (const [a, b] of [[-13.52, -13.18], [-12.14, -12.02], [-9.02, -8.87]]) {
+    solid('Canteen_PassageReturn', tileMat, (a + b) / 2, 45.35, b - a, clearH, 0.16);
+  }
+  for (const x of [-13.14, -12.18]) part('KitchenDoorJamb', black, x, 1.12, 45.35, 0.08, 2.24, 0.14);
+  part('KitchenDoorLintel', black, -12.66, (clearH + 2.24) / 2, 45.35, 1.04, clearH - 2.24, 0.14);
+  part('KitchenDoorRecess', doorFrameMat, -12.66, 1.12, 45.95, 1.04, 2.24, 0.06);
+  const ajar = 0.30;
+  part('EastPassageKitchenDoor', wood, -12.24 - 0.43 * Math.cos(ajar), 1.12, 45.38 + 0.43 * Math.sin(ajar),
+    0.86, 2.18, 0.06, { ...dim, rotation: [0, ajar, 0] });
+  part('KitchenDoorHandle', steel, -12.98, 1.04, 45.55, 0.13, 0.045, 0.11);
+  block(-12.66, 45.54, 1.04, 0.52);
+  panel('Canteen_KitchenNotice', sign('厨房重地', '#fffdf5', '#b5212c'), -13.35, diningY + 1.55, 45.24, 0.30, 0.16);
+
+  // 矮凳置于东侧售饭窗脚下，北缘 Z=44.65 避开主要通行带。
+  const stoolZ = 44.86;
+  part('PassageStoolSeat', steel, -9.45, 0.355, stoolZ, 0.55, 0.05, 0.42);
+  for (const x of [-9.67, -9.23]) {
+    for (const dz of [-0.15, 0.15]) part('StoolLeg', steel, x, 0.165, stoolZ + dz, 0.04, 0.33, 0.04);
+  }
+  block(-9.45, stoolZ, 0.55, 0.42);
+  for (const z of [38.0, 42.2]) part('EastPassageCeilingLamp', lampMat, -11.25, clearH - 0.06, z, 2.10, 0.06, 0.12);
 
   // 图 3 拐角柱：禁止吸烟 + 蓝白用餐区指示牌 + 红白立体 AED 自动体外除颤器箱。
   const cornerSign = artwork(512, 192, (ctx, w, h) => {
@@ -942,6 +1144,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
       ctx.beginPath(); ctx.moveTo(ox, 20); ctx.lineTo(ox + 44, h / 2); ctx.lineTo(ox, h - 20); ctx.stroke();
     }
   });
+  decal('EastPassageFloorArrow', arrow, -12.35, 0.025, 39.2, 0.56, 0.36, -Math.PI * 0.75);
   for (const railZ of [36.05, 37.95, 39.85, 41.75, 43.65]) {
     const railX = -22.68;
     for (const x of [-23.32, -22.04]) {
@@ -979,6 +1182,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
         0.44, 0.03, 0.12, { ...dim, rotation: [0, -a, 0] });
     }
   };
+  for (const z of [37.2, 41.4]) addCeilingFan(-11.25, z);
   for (const z of [37.05, 40.80, 44.55]) {
     addCeilingFan(-23.45, z);
     part('CeilingLamp', lampMat, -22.95, clearH - 0.06, z + 0.90, 0.10, 0.06, 1.55);
@@ -1132,27 +1336,92 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     }
     lettering(ctx, '水 是 生 命 之 源', w * 0.44, h * 0.22, 62, '#eef9ff', w * 0.80);
   });
-  westPanel('WaterMural', mural, 4.00, 1.85, 33.95, 2.38, 1.56);
+  westPanel('WaterMural', mural, 4.015, 1.85, 33.98, 2.46, 1.62);
   const waterSteel = makeMat({ color: 0xb8c4c9, roughness: 0.38, metalness: 0.58 });
-  solid('Canteen_WaterDispenser', waterSteel, 3.85, 33.95, 0.34, 1.32, 0.46);
-  part('WaterDispenserTop', steel, 3.85, 1.35, 33.95, 0.36, 0.06, 0.48);
-  part('WaterDispenserPanel', black, 3.665, 0.96, 33.95, 0.025, 0.42, 0.32);
-  const trash = makeMat({ color: 0x3b804e, roughness: 0.72 });
-  solid('Canteen_EastGreenBin', trash, 3.86, 34.72, 0.30, 0.70, 0.30);
-  part('EastBinLid', trash, 3.86, 0.73, 34.72, 0.34, 0.06, 0.34);
+  // 机背与壁画分离，接水托盘单独计入首层碰撞。
+  solid('Canteen_WaterDispenser', waterSteel, 3.86, 33.42, 0.24, 1.32, 0.54);
+  part('WaterDispenserTop', steel, 3.86, 1.35, 33.42, 0.26, 0.06, 0.58);
+  part('WaterDispenserPanel', black, 3.705, 1.09, 33.42, 0.03, 0.30, 0.44);
+  for (const dz of [-0.11, 0.11]) {
+    part('WaterSwitch', dz < 0 ? enamel : fireRed, 3.65, 1.15, 33.42 + dz, 0.025, 0.06, 0.06);
+    part('WaterTap', steel, 3.645, 0.95, 33.42 + dz, 0.09, 0.055, 0.06);
+  }
+  part('WaterDripTray', steel, 3.655, 0.72, 33.42, 0.17, 0.06, 0.48);
+  block(3.655, 33.42, 0.17, 0.48);
+  solid('Canteen_EastGreenBin', green, 3.86, 34.95, 0.28, 0.70, 0.30);
+  part('EastBinLid', green, 3.86, 0.73, 34.95, 0.30, 0.06, 0.34);
 
   // 图 5 东墙：大幅绿色边框食品安全营养展板 + 靠墙不锈钢备餐小台。
   const foodBoard = notice('食品安全 · 营养健康宣传栏', '#2b7f4e', 4);
-  part('EastFoodBoardFrame', green, 4.01, 1.84, 39.20, 0.05, 1.56, 3.92);
-  westPanel('EastFoodBoard', foodBoard, 3.97, 1.84, 39.20, 3.80, 1.44);
-  solid('Canteen_EastSteelPrepTable', steel, 3.74, 42.45, 0.52, 0.80, 1.15);
-  part('EastSteelPrepTop', steel, 3.74, 0.83, 42.45, 0.56, 0.06, 1.20);
+  part('EastFoodBoardFrame', green, 3.99, 1.84, 41.35, 0.05, 1.56, 3.32);
+  westPanel('EastFoodBoard', foodBoard, 3.94, 1.84, 41.35, 3.20, 1.44);
+  part('EastSteelPrepTable', steel, 3.80, 0.40, 44.20, 0.36, 0.80, 1.15, {});
+  part('EastSteelPrepTop', steel, 3.80, 0.83, 44.20, 0.40, 0.06, 1.20);
+  block(3.80, 44.20, 0.40, 1.20);
+
+  // 生服部借用原东端实墙。北窗从第三根镜面柱东沿起，西侧门窗止于南隔墙内侧。
+  const officeX = 1.72, officeZ = 35.42, officeEnd = 4.02, officeSouth = 38.75;
+  const officeMid = (officeX + officeEnd) / 2;
+  const officeWidth = officeEnd - officeX;
+  const officeFrame = makeMat({ color: 0x97a5ae, roughness: 0.36, metalness: 0.55 });
+  const officeBay = (north, start, end, door = false) => {
+    const mid = (start + end) / 2, span = end - start;
+    const piece = (name, mat, u, y, w, h, depth) => {
+      if (north) part(name, mat, u, y, officeZ + 0.06, w, h, depth);
+      else part(name, mat, officeX + 0.06, y, u, depth, h, w);
+    };
+    const bottom = door ? 0.03 : 1.13;
+    const top = 2.25;
+    if (!door) {
+      piece('LifeOfficeDado', tileMat, mid, 0.525, span, 1.05, 0.12);
+      piece('LifeOfficeSill', wallMat, mid, 1.09, span - 0.12, 0.08, 0.18);
+    }
+    piece('LifeOfficeHeader', tileMat, mid, (top + clearH) / 2, span, clearH - top, 0.12);
+    for (const y of [bottom + 0.03, top - 0.03]) piece('LifeOfficeRail', officeFrame, mid, y, span, 0.06, 0.10);
+    const panes = north ? 2 : 1;
+    const paneWidth = (span - (panes + 1) * 0.06) / panes;
+    for (let i = 0; i <= panes; i++) {
+      const u = start + 0.03 + i * (paneWidth + 0.06);
+      piece('LifeOfficeJamb', officeFrame, u, (bottom + top) / 2, 0.06, top - bottom - 0.12, 0.085);
+      if (i < panes) piece(door ? 'LifeOfficeGlassDoor' : 'LifeOfficeWindow', glassMat,
+        u + 0.03 + paneWidth / 2, (bottom + top) / 2, paneWidth, top - bottom - 0.12, 0.024);
+    }
+  };
+  officeBay(true, officeX, officeEnd);
+  officeBay(false, officeZ + 0.12, 37.12);
+  officeBay(false, 37.12, officeSouth - 0.08, true);
+  part('LifeOfficeDoorPull', steel, 1.68, 1.09, 37.28, 0.04, 0.42, 0.04);
+  for (const y of [0.91, 1.27]) part('LifeOfficePullMount', steel, 1.734, y, 37.28, 0.068, 0.03, 0.03);
+  part('LifeOfficeSouthWall', tileMat, officeMid, clearH / 2, officeSouth, officeWidth, clearH, 0.16);
+  part('LifeOfficePlaqueFrame', officeFrame, 2.85, 2.42, 35.385, 1.32, 0.40, 0.02);
+  const officePlaque = sign('生服部办公室', '#2868a5', '#f9fcff');
+  panel('Canteen_LifeOfficePlaque', officePlaque, 2.85, diningY + 2.42, 35.35, 1.24, 0.32);
+  block(officeMid, (officeZ + officeSouth + 0.08) / 2, officeWidth, officeSouth + 0.08 - officeZ);
+
+  const officeWood = makeMat({ color: 0xdab685, roughness: 0.72 });
+  part('LifeOfficeDesk', officeWood, 3.12, 0.78, 36.18, 1.18, 0.08, 0.62);
+  for (const x of [2.62, 3.62]) part('LifeOfficeDeskLeg', officeWood, x, 0.37, 36.18, 0.07, 0.74, 0.54);
+  part('LifeOfficeMonitorStand', officeFrame, 3.12, 0.925, 36.18, 0.09, 0.21, 0.08);
+  part('LifeOfficeMonitor', black, 3.12, 1.20, 36.18, 0.54, 0.34, 0.08);
+  part('LifeOfficeScreen', doorMat, 3.12, 1.20, 36.11, 0.48, 0.28, 0.016);
+  part('LifeOfficeCabinet', trimMat, 3.75, 0.98, 37.86, 0.46, 1.96, 1.08);
+  for (const z of [37.60, 38.12]) {
+    part('LifeOfficeFileDoor', wallMat, 3.48, 1.00, z, 0.03, 1.84, 0.49);
+    part('LifeOfficeFilePull', steel, 3.43, 1.00, z, 0.03, 0.20, 0.04);
+  }
+  part('LifeOfficeCeilingLamp', lampMat, 2.88, clearH - 0.06, 37.00, 1.12, 0.06, 0.12);
+  for (const z of [36.67, 36.95]) {
+    part('LifeOfficeExtinguisher', fireRed, 1.54, 0.31, z, 0.11, 0.62, 0.11, { ...dim, geometry: pipe });
+    part('LifeOfficeExtinguisherHead', steel, 1.54, 0.67, z, 0.08, 0.10, 0.16);
+  }
+  block(1.54, 36.81, 0.22, 0.50);
 
   // 图 5 东厅天花板成排日光灯管与白色吸顶摇头电风扇。
   for (const fx of [-2.10, 1.25]) {
     for (const z of [37.4, 41.2, 44.6]) {
-      addCeilingFan(fx, z);
-      part('EastCeilingLED', lampMat, fx, clearH - 0.06, z - 0.95, 0.10, 0.06, 1.60);
+      const lightX = fx === 1.25 && z === 37.4 ? 1.00 : fx;
+      addCeilingFan(lightX, z);
+      part('EastCeilingLED', lampMat, lightX, clearH - 0.06, z - 0.95, 0.10, 0.06, 1.60);
     }
   }
 
@@ -1570,10 +1839,13 @@ function buildDormitoryNorthFacade(parent, palette, { addCollider }) {
   addInstancedBatch(grp, 'Dorm_BalconyRailCages', semiRailGeo, railCageMat, balconyRails);
   addInstancedBatch(grp, 'Dorm_BalconyRailPosts', new THREE.CylinderGeometry(0.028, 0.028, 1.0, 5), steelMat, balconyPosts);
 
-  // 海报只占柱间，避开两端入口和常驻叶网。
+  // 从西向东取第 3、6 跨中心，跟随首层入口间的八跨柱网。
+  const [west, east] = SANYA_DORMITORY.entrances;
+  const pitch = (east.minX - west.maxX - 0.36) / 8;
+  const bayCenter = (n) => west.maxX + 0.18 + (n - 0.5) * pitch;
   const posterSpecs = [
-    { x: -30.16, bg: '#2b4478', num: '24', tag: 'HOOPS' },
-    { x: -16.04, bg: '#9e2624', num: '23', tag: 'DREAM' },
+    { x: bayCenter(3), bg: '#2b4478', num: '24', tag: 'HOOPS' },
+    { x: bayCenter(6), bg: '#9e2624', num: '23', tag: 'DREAM' },
   ];
   for (const ps of posterSpecs) {
     const pTex = makeSignDataTexture(160, 224, (ctx, w, h) => {

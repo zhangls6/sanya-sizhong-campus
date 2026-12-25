@@ -12,7 +12,7 @@ export const SANYA_DORMITORY = Object.freeze({
   floorYs: Object.freeze([0.85, 3.95, 7.05, 10.15, 13.25, 16.35]),
   entrances: Object.freeze([
     Object.freeze({ id: 'west', minX: -50.6, maxX: -46.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
-    Object.freeze({ id: 'east', minX: 0.6, maxX: 3.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
+    Object.freeze({ id: 'east', minX: -9.0, maxX: -5.2, stepStartZ: 30.70, stepEndZ: 32.40 }),
   ]),
   stairXs: Object.freeze([-39.4, -6.95]),
   roomWallZ: 35.45,

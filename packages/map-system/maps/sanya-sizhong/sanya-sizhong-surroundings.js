@@ -334,6 +334,7 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   // 连续看台与碰撞共用两入口内缘，各退 20cm 给扶手。
   const [west, east] = SANYA_DORMITORY.entrances;
   addBleacherRun(west.maxX + 0.2, east.minX - 0.2, 32.15, -1);
+  addBleacherRun(east.maxX + 0.2, 4.1, 32.15, -1);
 
   // 4) 篮球场东北角贴综合楼南墙的蓝白活动板房（图 14 右上角实拍！）
   const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });
