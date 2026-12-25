@@ -2303,42 +2303,104 @@ function buildTeachingFirstFloor(parent) {
   wallX(eastX, officeZ, 16.4);
   wallZ(6.5, eastX0, -53.0);
   wallZ(6.5, -51.6, eastX1);
-  // 西段整面留给荣誉榜，东侧两窗对准矮桶和绿植，避开立管和书柜。
-  const officeDoorX = -54.70, officeDoorHalf = 0.95;
-  const officeWindows = [[-52.35, -51.65], [-51.45, -50.75]];
-  wallZ(officeZ, eastX0, officeDoorX - officeDoorHalf);
-  let officeCursor = officeDoorX + officeDoorHalf;
-  for (const [x0, x1] of officeWindows) {
-    wallZ(officeZ, officeCursor, x0);
-    wallZ(officeZ, x0, x1, floorY, floorY + 1.18);
-    wallZ(officeZ, x0, x1, floorY + 2.48, ceilingY, wall, false);
-    officeCursor = x1;
-  }
-  wallZ(officeZ, officeCursor, eastX1);
-  wallZ(officeZ, officeDoorX - officeDoorHalf, officeDoorX + officeDoorHalf,
-    floorY + 2.42, ceilingY, wall, false);
-  for (const [x0, x1] of officeWindows) {
-    box(glass, (x0 + x1) * 0.5, floorY + 1.82, officeZ, x1 - x0 - 0.10, 1.16, 0.035, false);
-    box(steel, (x0 + x1) * 0.5, floorY + 1.82, officeZ - 0.04, 0.045, 1.115, 0.045, false);
-    for (const y of [floorY + 1.24, floorY + 2.40]) box(steel, (x0 + x1) * 0.5, y, officeZ - 0.04,
-      x1 - x0, 0.045, 0.045, false);
-  }
-  for (const edge of [-1, 1]) box(darkGreen, officeDoorX + edge * officeDoorHalf, floorY + 1.21,
-    officeZ - 0.04, 0.08, 2.38, 0.08);
-  box(darkGreen, officeDoorX, floorY + 2.44, officeZ - 0.04, 1.98, 0.08, 0.08);
-  for (const side of [-1, 1]) {
-    const doorLeafWidth = officeDoorHalf - 0.04;
-    const hingeX = officeDoorX + side * (officeDoorHalf - 0.04);
-    box(doorWood, hingeX, floorY + 1.12, officeZ + doorLeafWidth * 0.5,
-      0.06, 2.16, doorLeafWidth);
-    box(glass, hingeX, floorY + 1.68, officeZ + doorLeafWidth * 0.55,
-      0.035, 0.62, doorLeafWidth * 0.62, false);
-    addNoticeFace(interior, grille, hingeX + side * 0.035, floorY + 1.68,
-      officeZ + doorLeafWidth * 0.55, doorLeafWidth * 0.62, 0.62, side * Math.PI / 2);
-    for (let mark = -2; mark <= 2; mark++) {
-      box(steel, hingeX, floorY + 1.68, officeZ + doorLeafWidth * 0.55 + mark * 0.11,
-        0.04, 0.62 - Math.abs(mark) * 0.13, 0.035, false);
+  // 办公室北墙按实拍顺序分成双单门、双大窗和连续墙垛。
+  const officeWindows = [
+    { x0: -56.43, x1: -54.85 },
+    { x0: -54.15, x1: -51.85 },
+  ];
+  const officeDoors = [
+    { x0: -57.65, x1: -56.65, hingeX: -57.61 },
+    { x0: -50.70, x1: -49.70, hingeX: -49.74 },
+  ];
+  for (const [x0, x1] of [
+    [eastX0, -57.65], [-56.65, -56.43], [-54.85, -54.15],
+    [-51.85, -50.70], [-49.70, eastX1],
+  ]) wallZ(officeZ, x0, x1);
+
+  const officeSillY = floorY + 1.15;
+  const officeHeadY = floorY + 2.68;
+  for (const { x0, x1 } of officeWindows) {
+    wallZ(officeZ, x0, x1, floorY, officeSillY, wall, true);
+    wallZ(officeZ, x0, x1, officeHeadY, ceilingY, wall, false);
+    const midX = (x0 + x1) * 0.5;
+    const transomY = officeHeadY - 0.48;
+    const outerFrameZ = officeZ - 0.12;
+    const crossbarZ = officeZ - 0.08;
+    const centerBarZ = officeZ - 0.04;
+    const paneZ = officeZ;
+    // 外框、横挺、竖挺、玻璃四层错开，玻璃均沿用低反射 glass 材质。
+    for (const x of [x0 + 0.03, x1 - 0.03]) {
+      box(steel, x, (officeSillY + officeHeadY) * 0.5, outerFrameZ,
+        0.06, officeHeadY - officeSillY, 0.04, false);
     }
+    for (const y of [officeSillY + 0.03, officeHeadY - 0.03]) {
+      box(steel, midX, y, crossbarZ, x1 - x0, 0.06, 0.04, false);
+    }
+    box(steel, midX, transomY, crossbarZ, x1 - x0 - 0.06, 0.04, 0.04, false);
+    box(steel, midX, (officeSillY + officeHeadY) * 0.5, centerBarZ,
+      0.032, officeHeadY - officeSillY - 0.12, 0.04, false);
+    const left0 = x0 + 0.09, left1 = midX - 0.035;
+    const right0 = midX + 0.035, right1 = x1 - 0.09;
+    const lower0 = officeSillY + 0.09, lower1 = transomY - 0.04;
+    const upper0 = transomY + 0.04, upper1 = officeHeadY - 0.09;
+    for (const [paneX0, paneX1] of [[left0, left1], [right0, right1]]) {
+      for (const [paneY0, paneY1] of [[lower0, lower1], [upper0, upper1]]) {
+        box(glass, (paneX0 + paneX1) * 0.5, (paneY0 + paneY1) * 0.5, paneZ,
+          paneX1 - paneX0, paneY1 - paneY0, 0.025, false);
+      }
+    }
+  }
+
+  const officeDoorCarve = makeMat({
+    map: makeSignDataTexture(256, 384, (ctx, w, h) => {
+      ctx.fillStyle = '#1f4b40'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#c5a66e'; ctx.lineWidth = 9; ctx.strokeRect(12, 12, w - 24, h - 24);
+      ctx.strokeStyle = '#6c8d78'; ctx.lineWidth = 5;
+      ctx.strokeRect(w * 0.18, h * 0.08, w * 0.64, h * 0.38);
+      ctx.strokeRect(w * 0.18, h * 0.54, w * 0.64, h * 0.36);
+      ctx.beginPath(); ctx.moveTo(w * 0.50, h * 0.08); ctx.lineTo(w * 0.50, h * 0.46);
+      ctx.moveTo(w * 0.50, h * 0.54); ctx.lineTo(w * 0.50, h * 0.90); ctx.stroke();
+    }), roughness: 0.86,
+  });
+  for (const { x0, x1, hingeX } of officeDoors) {
+    const transomLowY = floorY + 2.25;
+    const transomHighY = floorY + 2.92;
+    // 侧框压在洞口外缘，不缩小 1.00m 净门宽；上方过梁不注册地面碰撞。
+    for (const x of [x0 - 0.03, x1 + 0.03]) {
+      box(darkGreen, x, floorY + 1.14, officeZ - 0.12, 0.06, 2.28, 0.06);
+    }
+    box(darkGreen, (x0 + x1) * 0.5, floorY + 2.94, officeZ,
+      x1 - x0, 0.04, 0.05, false);
+    wallZ(officeZ, x0, x1, floorY + 2.96, ceilingY, wall, false);
+    for (const x of [x0 + 0.035, x1 - 0.035, (x0 + x1) * 0.5]) {
+      box(steel, x, (transomLowY + transomHighY) * 0.5, officeZ - 0.12,
+        0.035, transomHighY - transomLowY, 0.04, false);
+    }
+    for (const y of [transomLowY + 0.025, transomHighY - 0.025,
+      (transomLowY + transomHighY) * 0.5]) {
+      box(steel, (x0 + x1) * 0.5, y, officeZ - 0.105,
+        x1 - x0 - 0.07, 0.035, 0.025, false);
+    }
+    addNoticeFace(interior, grille, (x0 + x1) * 0.5, floorY + 2.585,
+      officeZ - 0.16, x1 - x0 - 0.10, 0.59, Math.PI);
+
+    // 木门扇沿 +Z 完全打开，净通行宽度不被门扇占用。
+    const leafZ = officeZ + 0.48;
+    box(doorWood, hingeX, floorY + 1.08, leafZ, 0.06, 2.16, 0.88);
+    const faceSide = hingeX < -55 ? 1 : -1;
+    addNoticeFace(interior, officeDoorCarve, hingeX + faceSide * 0.055,
+      floorY + 1.08, leafZ, 0.70, 1.82, faceSide > 0 ? Math.PI / 2 : -Math.PI / 2);
+  }
+  for (const x of [-57.15, -50.20]) {
+    illustratedFace(x, 3.16, officeZ - 0.12, 0.62, 0.20, (ctx, w, h) => {
+      ctx.fillStyle = '#fbfaf4'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#24564a'; ctx.lineWidth = Math.max(2, Math.round(h * 0.06));
+      ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.fillStyle = '#24564a';
+      ctx.font = 'bold ' + Math.floor(h * 0.48) + 'px "Microsoft YaHei", "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('办公室', w * 0.5, h * 0.52);
+    }, Math.PI);
   }
   // 中楼梯两侧各留 2m 净开口，过梁不注册地面碰撞。
   const middle = t.middleStair;
@@ -2353,6 +2415,8 @@ function buildTeachingFirstFloor(parent) {
   for (const s of TEACHING_STAIRS) {
     wallX(s.landingMinX - 0.07, s.minZ + 0.07, s.maxZ - 0.07);
   }
+  // 封平高一(6)班北墙与北楼梯南墙之间的 1.2m 夹道，不触碰楼梯内部或东侧入口。
+  wallX(-52.87, -28.13, -27.07);
 
   const eastOpenings = [
     ...eastRooms.slice(0, 2).map(([, z0, z1]) => ({ z0: z0 + 0.28, z1: z1 - 0.28, kind: 'window' })),
@@ -2360,7 +2424,7 @@ function buildTeachingFirstFloor(parent) {
     { z0: -11.1, z1: -8.3, kind: 'stair' },
     { z0: landing.minZ, z1: landing.maxZ, kind: 'open' },
   ].sort((a, b) => a.z0 - b.z0);
-  let eastCursor = t.rooms.east.minZ;
+  let eastCursor = -28.12;
   for (const opening of eastOpenings) {
     if (opening.z0 > eastCursor + 0.04) wallX(-48.68, eastCursor, opening.z0, floorY, ceilingY, wall, true);
     if (opening.kind === 'main') {
@@ -2394,6 +2458,8 @@ function buildTeachingFirstFloor(parent) {
     eastCursor = opening.z1;
   }
   if (eastCursor < 16.4) wallX(-48.68, eastCursor, 16.4, floorY, ceilingY, wall, true);
+  // 东外墙与东北翼南露面之间补角封块，端部离 -28.12/-27.70 各留 1cm。
+  box(wall, -48.595, (floorY + ceilingY) * 0.5, -27.91, 0.05, ceilingY - floorY, 0.40);
 
   // 东北翼外墙分段形成两扇真实门洞；门洞上口保留 2F 楼板与外立面。
   const neFaceInnerX = -44.50;
@@ -2870,34 +2936,66 @@ function buildTeachingFirstFloor(parent) {
   box(glass, cabinetX, floorY + 1.05, -32.325, 2.10, 1.89, 0.01, false);
   collider(-51.92, -49.68, -32.35, -31.87);
 
-  // 办公室内档案柜从门外可见，柜体与把手均留在室内。
-  wallLabel('办公室', officeDoorX, floorY + 2.78, -1.75, 1.30, 0.40, Math.PI);
-  for (let i = -2; i <= 2; i++) {
-    const x = officeDoorX + i * 0.94;
-    box(granite, x, floorY + 1.01, 1.20, 0.92, 2.02, 0.54);
+  // 东门西侧柜门朝东，室内后排柜门朝北，两排均避开门洞。
+  for (const z of [0.20, 1.15, 2.10, 3.05]) {
+    box(granite, -51.15, floorY + 1.01, z, 0.54, 2.02, 0.90);
     for (const side of [-1, 1]) {
-      box(wall, x + side * 0.22, floorY + 1.04, 0.91, 0.42, 1.88, 0.04);
-      box(steel, x + side * 0.06, floorY + 1.04, 0.87, 0.035, 0.19, 0.04);
-      box(granite, x + side * 0.22, floorY + 1.77, 0.88, 0.19, 0.075, 0.02);
+      box(wall, -50.86, floorY + 1.04, z + side * 0.22, 0.04, 1.88, 0.42);
+      box(steel, -50.82, floorY + 1.04, z + side * 0.06, 0.04, 0.19, 0.035);
+      box(steel, -50.83, floorY + 1.77, z + side * 0.22, 0.02, 0.075, 0.19);
     }
   }
-
-  // 西柱角的电话和斜插书报架，均朝向区域①。
-  const phoneX = -56.50;
-  box(doorWood, phoneX, floorY + 1.58, -1.80, 0.36, 0.64, 0.26);
-  box(black, phoneX - 0.11, floorY + 1.56, -1.96, 0.055, 0.32, 0.06);
-  for (const y of [1.40, 1.72]) box(black, phoneX - 0.11, floorY + y, -1.98, 0.09, 0.075, 0.09);
-  illustratedFace(phoneX + 0.05, 1.58, -1.945, 0.22, 0.46, (ctx, w, h) => {
-    ctx.fillStyle = '#287c58'; ctx.fillRect(0, 0, w, h);
-    print(ctx, '公用电话', w / 2, 20, 15, '#ffffff');
-    ctx.fillStyle = '#cadacc'; ctx.fillRect(8, 40, w - 16, 24);
-    for (let i = 0; i < 12; i++) ctx.fillRect(11 + i % 3 * 18, 77 + Math.floor(i / 3) * 15, 12, 9);
-  }, Math.PI);
-  box(black, phoneX + 0.50, floorY + 0.54, -1.73, 0.38, 1.08, 0.10);
-  for (const y of [0.20, 0.49, 0.78]) {
-    box(black, phoneX + 0.50, floorY + y, -1.87, 0.40, 0.16, 0.19).rotation.x = 0.32;
-    box(wall, phoneX + 0.50, floorY + y + 0.10, -1.85, 0.32, 0.18, 0.045).rotation.x = 0.32;
+  collider(-51.45, -50.85, -0.28, 3.53);
+  for (const x of [-56.40, -55.20, -54.00]) {
+    box(granite, x, floorY + 1.01, 4.20, 0.92, 2.02, 0.54);
+    for (const side of [-1, 1]) {
+      box(wall, x + side * 0.22, floorY + 1.04, 3.91, 0.42, 1.88, 0.04);
+      box(steel, x + side * 0.06, floorY + 1.04, 3.87, 0.035, 0.19, 0.04);
+      box(steel, x + side * 0.22, floorY + 1.77, 3.88, 0.19, 0.075, 0.02);
+    }
   }
+  collider(-56.90, -53.50, 3.90, 4.50);
+
+  // 西端柱角：双头应急灯、标语和公用电话共用一条中线。
+  const phoneX = -58.22;
+  box(wall, phoneX, floorY + 2.26, -1.72, 0.36, 0.14, 0.06);
+  for (const side of [-1, 1]) {
+    const x = phoneX + side * 0.13;
+    box(steel, x, floorY + 2.36, -1.72, 0.025, 0.06, 0.025);
+    box(wall, x, floorY + 2.44, -1.75, 0.12, 0.10, 0.10).rotation.y = -side * 0.25;
+  }
+  illustratedFace(phoneX, 1.96, -1.70, 0.68, 0.14, (ctx, w, h) => {
+    ctx.fillStyle = '#17814c'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '大力推广和规范使用国家通用语言文字', w / 2, h / 2, w / 19, '#ffffff');
+  }, Math.PI);
+  const phoneGreen = makeMat({ color: 0x3ba84b, roughness: 0.62 });
+  box(phoneGreen, phoneX, floorY + 1.56, -1.78, 0.28, 0.42, 0.18);
+  box(black, phoneX + 0.095, floorY + 1.56, -1.90, 0.044, 0.28, 0.06);
+  for (const y of [1.42, 1.70]) box(black, phoneX + 0.095, floorY + y, -1.91, 0.078, 0.07, 0.08);
+  illustratedFace(phoneX - 0.04, 1.56, -1.885, 0.16, 0.34, (ctx, w, h) => {
+    ctx.fillStyle = '#187842'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '公用电话', w / 2, h * 0.11, w / 5, '#ffffff');
+    ctx.fillStyle = '#cadacc'; ctx.fillRect(w * 0.08, h * 0.22, w * 0.84, h * 0.14);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillRect(w * (0.09 + i % 3 * 0.29), h * (0.44 + Math.floor(i / 3) * 0.13), w * 0.23, h * 0.09);
+    }
+  }, Math.PI);
+  box(black, phoneX, floorY + 0.59, -1.92, 0.46, 1.18, 0.08);
+  illustratedFace(phoneX, 1.115, -1.98, 0.44, 0.10, (ctx, w, h) => {
+    ctx.fillStyle = '#bd2230'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '共育健康好生活', w / 2, h / 2, w / 8, '#ffffff');
+  }, Math.PI);
+  const brochures = [blue, wall, red, phoneGreen];
+  for (let row = 0; row < 4; row++) {
+    const y = floorY + 0.06 + row * 0.25;
+    box(black, phoneX, y, -2.04, 0.46, 0.025, 0.16).rotation.x = 0.32;
+    box(black, phoneX, y + 0.065, -2.11, 0.46, 0.09, 0.02).rotation.x = 0.32;
+    for (let i = 0; i < 3; i++) {
+      const mat = brochures[(i + row) % brochures.length];
+      box(mat, phoneX + (i - 1) * 0.14, y + 0.12, -2.03, 0.13, 0.21, 0.035).rotation.x = 0.32;
+    }
+  }
+  collider(-58.50, -57.94, -2.16, -1.70);
 
   const kioskX = -52.65;
   box(steel, kioskX, floorY + 0.045, -7.29, 0.62, 0.09, 0.42);
@@ -2916,78 +3014,135 @@ function buildTeachingFirstFloor(parent) {
   }, 0);
   collider(kioskX - 0.31, kioskX + 0.31, -7.52, -7.08);
 
-  // 办公室门旁立管与双分类桶；其东侧依次是绿植、智能书柜和艾滋防治易拉宝。
-  const propZ = -1.87;
-  cylinder(red, -55.98, t.clearH / 2, -1.80, 0.055, t.clearH);
-  box(red, -55.98, floorY + 1.13, -1.87, 0.19, 0.12, 0.14);
-  const binZ = -2.20;
-  for (const [x, mat, label] of [[-54.20, doorWood, '其他垃圾'], [-53.80, blue, '可回收物']]) {
-    box(mat, x, floorY + 0.34, binZ, 0.34, 0.68, 0.36);
-    box(mat, x, floorY + 0.72, binZ, 0.38, 0.08, 0.40);
-    box(black, x, floorY + 0.57, binZ - 0.185, 0.23, 0.075, 0.012);
-    addNoticeFace(interior, makePlaque(label, '#ffffff'), x, floorY + 0.37, binZ - 0.19, 0.32, 0.08, Math.PI);
+  // 东门以东的消防、排水立管，使用说明贴在转角侧墙。
+  cylinder(red, -49.18, t.clearH / 2, -1.78, 0.055, t.clearH);
+  cylinder(granite, -48.96, t.clearH / 2, -1.78, 0.05, t.clearH);
+  collider(-49.30, -48.86, -1.90, -1.68);
+  illustratedFace(-48.77, 1.65, -2.35, 0.70, 0.56, (ctx, w, h) => {
+    ctx.fillStyle = '#c9232e'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '消火栓使用说明示意图', w / 2, h * 0.13, w / 12, '#ffffff');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(w * 0.025, h * 0.26, w * 0.95, h * 0.71);
+    ctx.strokeStyle = '#c9232e'; ctx.lineWidth = w * 0.018;
+    ctx.strokeRect(w * 0.09, h * 0.38, w * 0.22, h * 0.34);
+    ctx.beginPath(); ctx.arc(w * 0.20, h * 0.56, w * 0.072, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w * 0.38, h * 0.64);
+    ctx.bezierCurveTo(w * 0.43, h * 0.24, w * 0.56, h * 0.83, w * 0.62, h * 0.44);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(w * 0.80, h * 0.55, w * 0.10, 0, Math.PI * 2); ctx.stroke();
+    for (const [i, label] of ['开箱', '接水带', '开阀'].entries()) {
+      print(ctx, label, w * (0.20 + i * 0.30), h * 0.85, w * 0.065, '#bd202b');
+    }
+  }, -Math.PI / 2);
+
+  // 东门西侧：两只回收桶和海南禁塑宣传图。
+  const propZ = -1.92;
+  const binGreen = makeMat({ color: 0x2d8a4e, roughness: 0.62 });
+  for (const [x, mat] of [[-51.02, binGreen], [-51.44, blue]]) {
+    box(mat, x, floorY + 0.34, propZ, 0.34, 0.68, 0.36);
+    box(mat, x, floorY + 0.72, propZ, 0.38, 0.08, 0.40);
+    box(black, x, floorY + 0.57, -2.11, 0.23, 0.075, 0.02);
+    addNoticeFace(interior, makePlaque('可回收物', '#ffffff'), x, floorY + 0.37, -2.12, 0.30, 0.08, Math.PI);
   }
+  collider(-51.66, -50.80, -2.14, -1.70);
+  illustratedFace(-51.23, 1.46, -1.70, 0.82, 0.92, (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#198658'; ctx.fillRect(0, 0, w, h * 0.17);
+    print(ctx, '海南禁塑环保宣传图', w / 2, h * 0.085, w / 10, '#ffffff');
+    ctx.fillStyle = '#d9f3fc'; ctx.beginPath();
+    ctx.arc(w / 2, h * 0.48, w * 0.30, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w * 0.24, h * 0.51);
+    for (const [u, v] of [[0.32, 0.42], [0.39, 0.40], [0.43, 0.34], [0.57, 0.30],
+      [0.65, 0.32], [0.73, 0.31], [0.76, 0.40], [0.70, 0.45], [0.67, 0.54],
+      [0.61, 0.56], [0.56, 0.63], [0.47, 0.65], [0.41, 0.68], [0.31, 0.63], [0.25, 0.59]]) {
+      ctx.lineTo(u * w, v * h);
+    }
+    ctx.closePath(); ctx.fillStyle = '#65bb69'; ctx.fill();
+    ctx.strokeStyle = '#1384b5'; ctx.lineWidth = w * 0.014; ctx.stroke();
+    print(ctx, '绿色海南', w / 2, h * 0.49, w * 0.078, '#ffffff');
+    print(ctx, '少用一次性塑料制品', w / 2, h * 0.83, w * 0.082, '#16824d');
+    print(ctx, '守护碧海蓝天', w / 2, h * 0.93, w * 0.065, '#137ba6');
+  }, Math.PI);
+
+  // 东窗两盆和西窗展板旁一盆共用叶片，按盆高和整株高度缩放。
   const plantMat = makeMat({ color: 0x478357, roughness: 0.86 });
   const foliage = new THREE.SphereGeometry(0.11, 8, 6);
-  for (const x of [-52.0, -51.1]) {
-    cylinder(wall, x, 0.16, propZ, 0.18, 0.32, 0.135);
-    for (let i = 0; i < 5; i++) {
+  for (const [x, z, potH, totalH] of [[-52.45, -1.92, 0.30, 0.75], [-53.20, -1.94, 0.42, 1.35], [-55.28, -1.94, 0.30, 0.75]]) {
+    const radius = potH * 0.5;
+    cylinder(wall, x, potH / 2, z, radius, potH, radius * 0.75);
+    for (let i = 0; i < 7; i++) {
       const leaf = new THREE.Mesh(foliage, plantMat);
-      const a = i * Math.PI * 2 / 5;
-      leaf.scale.set(0.62, 1.65, 0.62);
-      leaf.position.set(x + Math.cos(a) * 0.09, floorY + 0.48, propZ + Math.sin(a) * 0.09);
+      const a = i * Math.PI / 3;
+      const offset = i === 0 ? 0 : radius * 0.58;
+      const leafH = (totalH - potH) * (i === 0 ? 1 : i % 2 ? 0.72 : 0.86);
+      leaf.scale.set(radius * 4, leafH / 0.22, radius * 4);
+      leaf.position.set(x + Math.cos(a) * offset, floorY + potH + leafH / 2, z + Math.sin(a) * offset);
       interior.add(leaf);
     }
   }
+  collider(-53.52, -52.20, -2.18, -1.70);
+  collider(-55.46, -55.10, -2.12, -1.76);
 
-  // 圆角蓝壳落在白色基座上，正面分四层绘制书脊。
-  const bookShape = new THREE.Shape();
-  bookShape.moveTo(-0.30, -0.62); bookShape.lineTo(0.30, -0.62); bookShape.quadraticCurveTo(0.39, -0.62, 0.39, -0.53);
-  bookShape.lineTo(0.39, 0.53); bookShape.quadraticCurveTo(0.39, 0.62, 0.30, 0.62);
-  bookShape.lineTo(-0.30, 0.62); bookShape.quadraticCurveTo(-0.39, 0.62, -0.39, 0.53);
-  bookShape.lineTo(-0.39, -0.53); bookShape.quadraticCurveTo(-0.39, -0.62, -0.30, -0.62); bookShape.closePath();
-  const bookcaseGeo = new THREE.ExtrudeGeometry(bookShape, { depth: 0.28, bevelEnabled: false });
-  bookcaseGeo.translate(0, 0, -0.14);
-  const bookcase = new THREE.Mesh(bookcaseGeo, blue);
-  const bookX = -49.60;
-  box(wall, bookX, floorY + 0.23, propZ, 0.70, 0.46, 0.28);
-  bookcase.position.set(bookX, floorY + 1.08, propZ);
-  interior.add(bookcase);
-  illustratedFace(bookX, 1.08, propZ - 0.15, 0.70, 1.14, (ctx, w, h) => {
-    ctx.fillStyle = '#fcfaf3'; ctx.fillRect(0, 0, w, h);
-    print(ctx, '诺图智能书柜 24H', w / 2, 24, 23, '#1f609f');
+  // 中间墙垛：白壳书柜下设四只滚轮，北面左侧为玻璃书格，右侧为触控区。
+  const bookX = -54.25;
+  const wheelGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.04, 12);
+  for (const dx of [-0.38, 0.38]) {
+    for (const dz of [-0.12, 0.12]) {
+      const wheel = new THREE.Mesh(wheelGeo, black);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(bookX + dx, floorY + 0.045, propZ + dz);
+      interior.add(wheel);
+    }
+  }
+  box(wall, bookX, floorY + 0.97, propZ, 0.94, 1.76, 0.34);
+  illustratedFace(bookX, 0.97, -2.11, 0.90, 1.72, (ctx, w, h) => {
+    ctx.fillStyle = '#47b9e8'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '欢迎使用诺图智能书柜 24H', w / 2, h * 0.055, w * 0.072, '#ffffff');
+    ctx.fillStyle = '#f6fcff'; ctx.fillRect(w * 0.025, h * 0.11, w * 0.95, h * 0.80);
     const colors = ['#edb54c', '#cf5040', '#54a37e', '#638acb', '#efe1b8', '#a26980'];
     for (let row = 0; row < 4; row++) {
-      const top = 48 + row * 78;
-      ctx.fillStyle = '#294663'; ctx.fillRect(10, top, w - 20, 70);
+      const top = h * (0.13 + row * 0.195);
+      ctx.fillStyle = '#294663'; ctx.fillRect(w * 0.045, top, w * 0.60, h * 0.18);
       for (let i = 0; i < 13; i++) {
-        const height = 44 + (row * 7 + i * 13) % 21;
+        const left = w * (0.06 + i * 0.044);
+        const height = h * (0.12 + (row * 7 + i * 13) % 21 * 0.0025);
         ctx.fillStyle = colors[(i + row * 2) % colors.length];
-        ctx.fillRect(15 + i * 15, top + 70 - height, 13, height);
-        ctx.fillStyle = '#fff6d5'; ctx.fillRect(17 + i * 15, top + 78 - height, 9, 4);
+        ctx.fillRect(left, top + h * 0.18 - height, w * 0.039, height);
+        ctx.fillStyle = '#fff6d5'; ctx.fillRect(left, top + h * 0.195 - height, w * 0.039, h * 0.008);
       }
+      ctx.fillStyle = 'rgba(184, 229, 255, 0.24)';
+      ctx.beginPath(); ctx.moveTo(w * 0.16, top); ctx.lineTo(w * 0.32, top);
+      ctx.lineTo(w * 0.22, top + h * 0.18); ctx.lineTo(w * 0.06, top + h * 0.18); ctx.fill();
     }
+    ctx.fillStyle = '#235675'; ctx.fillRect(w * 0.68, h * 0.31, w * 0.26, h * 0.22);
+    ctx.fillStyle = '#68ccf6'; ctx.fillRect(w * 0.695, h * 0.32, w * 0.23, h * 0.20);
+    print(ctx, '点击借阅', w * 0.81, h * 0.42, w * 0.048, '#134776');
+    print(ctx, '诺图', w * 0.81, h * 0.61, w * 0.10, '#148bc1');
+    print(ctx, '品质悦读 · 书香校园', w / 2, h * 0.955, w * 0.075, '#ffffff');
   }, Math.PI);
-  const rollX = -53.10;
-  box(steel, rollX, floorY + 0.05, propZ, 0.56, 0.10, 0.28);
-  box(wall, rollX, floorY + 1.00, propZ, 0.52, 1.80, 0.04);
-  illustratedFace(rollX, 1.00, propZ - 0.03, 0.52, 1.80, (ctx, w, h) => {
+  collider(-54.76, -53.74, -2.14, -1.70);
+  illustratedFace(-54.48, 2.08, -1.70, 0.62, 0.36, (ctx, w, h) => {
+    ctx.fillStyle = '#105638'; ctx.fillRect(0, 0, w, h);
+    print(ctx, '感恩之心', w / 2, h / 2, w * 0.19, '#ffffff');
+  }, Math.PI);
+
+  // 西窗前的红丝带展板，底座和画布均止于西门东侧。
+  const rollX = -56.00;
+  box(steel, rollX, floorY + 0.04, -1.96, 0.88, 0.08, 0.30);
+  box(wall, rollX, floorY + 1.04, -1.96, 0.86, 1.92, 0.05);
+  illustratedFace(rollX, 1.04, -2.00, 0.84, 1.88, (ctx, w, h) => {
     ctx.fillStyle = '#fffdf9'; ctx.fillRect(0, 0, w, h);
-    print(ctx, '健康优先', w / 2, 58, 30, '#ba2434');
-    ctx.lineWidth = 22; ctx.strokeStyle = '#cf2437';
-    ctx.beginPath(); ctx.moveTo(28, 348);
-    ctx.bezierCurveTo(196, 106, -28, 106, 138, 348); ctx.stroke();
-    print(ctx, '共建共享', w / 2, 412, 26, '#ba2434');
-    print(ctx, '终结艾滋', w / 2, 455, 25, '#ba2434');
-    ctx.fillStyle = '#cf2437'; ctx.fillRect(0, h - 24, w, 24);
+    print(ctx, '健康优先', w / 2, h * 0.09, w * 0.16, '#ba2434');
+    print(ctx, '共建共享', w / 2, h * 0.18, w * 0.16, '#ba2434');
+    ctx.lineWidth = w * 0.115; ctx.strokeStyle = '#cf2437';
+    ctx.beginPath(); ctx.moveTo(w * 0.22, h * 0.69);
+    ctx.bezierCurveTo(w * 0.43, h * 0.57, w * 0.91, h * 0.29, w * 0.50, h * 0.29);
+    ctx.bezierCurveTo(w * 0.09, h * 0.29, w * 0.57, h * 0.57, w * 0.78, h * 0.69);
+    ctx.stroke();
+    print(ctx, '终结艾滋', w / 2, h * 0.81, w * 0.20, '#ba2434');
+    ctx.fillStyle = '#cf2437'; ctx.fillRect(0, h * 0.90, w, h * 0.10);
+    print(ctx, '2026年12月1日·世界艾滋病日', w / 2, h * 0.95, w * 0.062, '#ffffff');
   }, Math.PI);
-  // 柜架与展示用品的占地止于门边，办公室通道和六级阶梯口保持净空。
-  collider(-56.72, -56.28, -1.99, -1.68);
-  collider(-56.20, -55.80, -1.97, -1.68);
-  collider(-54.40, -53.60, -2.44, -1.96);
-  collider(-53.40, -52.80, -2.11, -1.68);
-  collider(-52.58, -49.22, -2.07, -1.68);
-  collider(-56.34, -51.66, 0.89, 1.47);
+  collider(-56.46, -55.54, -2.14, -1.72);
 
   buildTeachingStairs(interior, { wall, ceiling, steel, granite, red, floorTex });
   for (const z of [-25.2, -20.2, -14.8, -2.0, 4.8, 12.8]) {
