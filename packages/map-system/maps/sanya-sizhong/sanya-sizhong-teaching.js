@@ -25,7 +25,7 @@ export const SANYA_TEACHING = Object.freeze({
     innerX: -44.5,
     outerX: -41.9,
     minZ: -37.8,
-    maxZ: -28.2,
+    maxZ: -27.70,
     steps: 7,
   }),
   pavilionTransition: Object.freeze({
