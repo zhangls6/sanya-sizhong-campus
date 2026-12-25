@@ -1,4 +1,4 @@
-/** 两翼首层与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
+/** 两翼首二层、综合楼连廊与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
 export const floorYs = Object.freeze([1.65, 5.00, 8.35, 11.70, 15.05, 18.40]);
 export const SANYA_TEACHING = Object.freeze({
   minX: -69.5,
@@ -7,6 +7,7 @@ export const SANYA_TEACHING = Object.freeze({
   maxZ: 16.9,
   eastWing: Object.freeze({ minX: -69.4, maxX: -48.6, minZ: -27.7, maxZ: 16.9 }),
   northWing: Object.freeze({ minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: -27.7 }),
+  complexBridge2F: Object.freeze({ minX: -48.6, maxX: -39.65, minZ: -6.40, maxZ: 12.80 }),
   floorYs,
   floorY: floorYs[0],
   groundY: 0.10,
@@ -61,7 +62,7 @@ function contains(rect, x, z, marginZ = 0) {
   return x >= rect.minX && x <= rect.maxX && z >= rect.minZ - marginZ && z <= rect.maxZ + marginZ;
 }
 
-// 井内按最近楼层切换室内索引；其余房间仍只有首层。
+// 梯井按最近楼层切换；连廊下方仍是独立采样的首层穿楼门洞。
 export function teachingFloorAt(x, z, y) {
   const t = SANYA_TEACHING;
   if (!Number.isFinite(y) || y < t.floorY - 0.38 || y > t.stairTopY) return -1;
@@ -72,7 +73,9 @@ export function teachingFloorAt(x, z, y) {
     }
     return floorYs.length - 1;
   }
-  return y <= t.ceilingY + 0.42 && (contains(t.eastWing, x, z) || contains(t.northWing, x, z)) ? 0 : -1;
+  const inWing = contains(t.eastWing, x, z) || contains(t.northWing, x, z);
+  if (y < floorYs[1] - 0.35) return inWing ? 0 : -1;
+  return y <= floorYs[2] + 0.42 && (inWing || contains(t.complexBridge2F, x, z)) ? 1 : -1;
 }
 
 function steppedHeight(x, innerX, outerX, steps) {
@@ -126,6 +129,10 @@ export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
     if (wz >= northRunZ[0] && wz <= northRunZ[1]) return nearestSurface(y, (entryX - wx) / (2 * run));
     if (wz >= southRunZ[0] && wz <= southRunZ[1]) return nearestSurface(y, 0.5 + (wx - upperX) / (2 * run));
     return nearestSurface(y);
+  }
+  if (y >= 3.5 && y <= floorYs[2] + 0.42 &&
+    (contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz) || contains(t.complexBridge2F, wx, wz))) {
+    return floorYs[1];
   }
   const northEast = t.northEastGrandSteps;
   if (wx >= northEast.innerX - 0.02 && wx <= northEast.outerX + 0.02
