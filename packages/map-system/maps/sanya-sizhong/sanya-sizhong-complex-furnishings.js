@@ -576,7 +576,7 @@ function sportsEquipment({ batch, frame, block, drum, gatewaySign }) {
 }
 
 // 内凹瓷盆以同一条截面旋转成形；盆沿、内壁、排水口共用一套尺寸。
-function furnishRestrooms(kit) {
+export function furnishRestrooms(kit, mensPlaqueZ = 1.93) {
   const { batch, box, frame, pipe, oval, block, plaque, gatewaySign } = kit;
   const mirror = mirrorPanels(kit, 'RestroomMirrors');
   const profile = [[0, 0.022], [0.18, 0.022], [0.53, 0.036], [0.77, 0.088], [0.85, 0.119],
@@ -691,7 +691,7 @@ function furnishRestrooms(kit) {
     if (female) {
       plaque(title, wc, 11.73, 1.63, 0.79, 0.55, 0.67, west, enamel);
     } else {
-      plaque(title, wc, 10.60, 1.63, 1.93, 0.55, 0.67, north, enamel);
+      plaque(title, wc, 10.60, 1.63, mensPlaqueZ, 0.55, 0.67, north, enamel);
     }
   }
 }

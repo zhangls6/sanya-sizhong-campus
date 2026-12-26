@@ -16,7 +16,7 @@ const podium = Object.freeze({
 const podiumIndoorSteps = Object.freeze({ steps: 3, stepRun: 0.84, stepMinZ: -4.80, stepMaxZ: -3.00 });
 
 /** 综合楼的平面、楼层、梯井与室外台阶供几何、碰撞和地面采样共用。 */
-export const SANYA_COMPLEX = Object.freeze({
+const complexBase = {
   minX, maxX, minZ, maxZ,
   floorYs,
   floorY: floorYs[0],
@@ -52,12 +52,35 @@ export const SANYA_COMPLEX = Object.freeze({
   }),
   womensRestroom: Object.freeze({ minX: corridorMaxX, maxX: 15.5, minZ: northCorridorZ, maxZ: 9.4, label: '女厕' }),
   eastNorthSteps: Object.freeze({ minX: 7.0, maxX: 11.6, innerZ: minZ, outerZ: -9.5, steps: 9 }),
+};
+
+// 穿楼门厅上方的教室与主体共用北墙线，楼面仍由教学楼连廊采样。
+const { rooms, corridor2F } = complexBase;
+const south2F = { minZ: corridor2F.maxZ, maxZ: 13.00 };
+export const SANYA_COMPLEX = Object.freeze({
+  ...complexBase,
+  gatewayCeiling2FY: 7.30,
+  rooms2F: Object.freeze({
+    class202: Object.freeze({ minX: -48.50, maxX: minX, ...south2F, label: '高二(2)班', signLabel: '高二年级(2)班', inGateway: true }),
+    class201: Object.freeze({ minX, maxX: rooms.westStair.minX, ...south2F, label: '高二(1)班', signLabel: '高二年级(1)班' }),
+    westStair: Object.freeze({ ...rooms.westStair, minZ: corridor2F.maxZ }),
+    class207: Object.freeze({ minX: rooms.westStair.maxX, maxX: -14.07, ...south2F, label: '高二(7)班', signLabel: '高二年级(7)班' }),
+    chemLab2: Object.freeze({ minX: -14.07, maxX: -5.53, ...south2F, label: '化学实验室二', signLabel: '化学实验室二' }),
+    chemLab1: Object.freeze({ minX: -5.53, maxX: rooms.eastStair.minX, ...south2F, label: '化学实验室一', signLabel: '化学实验室一' }),
+    eastStair: Object.freeze({ ...rooms.eastStair, minZ: corridor2F.maxZ }),
+    mensRestroom: Object.freeze({ ...rooms.mensRestroom, minZ: corridor2F.maxZ }),
+  }),
+  womensRestroom2F: complexBase.womensRestroom,
 });
 
 export const COMPLEX_STAIRS = Object.freeze([SANYA_COMPLEX.rooms.westStair, SANYA_COMPLEX.rooms.eastStair]);
 
 function contains(rect, x, z) {
   return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
+}
+
+function onSecondFloor(c, x, z) {
+  return (contains(c, x, z) && z >= northCorridorZ) || contains(c.womensRestroom2F, x, z);
 }
 
 // 五层为梯顶，六层标高只供上方封板使用。
@@ -92,7 +115,7 @@ export function complexFloorAt(x, z, y) {
   // 楼板边缘留 2cm 高度余量，避免走到楼面时受浮点误差影响。
   for (let i = floorYs.length - 1; i > 0; i--) {
     if (y < floorYs[i] - 0.02) continue;
-    if (i === 1) return contains(c.corridor2F, x, z) ? i : -1;
+    if (i === 1) return onSecondFloor(c, x, z) ? i : -1;
     return contains(c, x, z) ? i : -1;
   }
   return 0;
@@ -139,12 +162,12 @@ export function getSanyaComplexGroundY(wx, wz, refY = SANYA_COMPLEX.floorY) {
     return nearestSurface(y);
   }
 
+  if (contains(podium, wx, wz) && wz < podium.backWallZ) return getSanyaPodiumGroundY(wx, wz);
+  if (y >= 3.5 && y < 6.85 && onSecondFloor(c, wx, wz)) return c.ceiling1FY;
   const { minX, maxX, outerZ, innerZ } = c.eastNorthSteps;
   if (wx >= minX && wx <= maxX && wz >= outerZ && wz <= innerZ) {
     return stepHeight(wz - outerZ, innerZ - outerZ, c.eastNorthSteps.steps, groundY, c.floorY);
   }
-  if (contains(podium, wx, wz) && wz < podium.backWallZ) return getSanyaPodiumGroundY(wx, wz);
-  if (y >= 3.5 && y < 6.85 && contains(c.corridor2F, wx, wz)) return c.ceiling1FY;
   if (y >= 0.9 && (contains(c, wx, wz) || contains(c.womensRestroom, wx, wz))) return c.floorY;
   return null;
 }

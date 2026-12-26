@@ -2,13 +2,13 @@ import * as THREE from '../../../../vendor/three/build/three.module.js';
 import { SANYA_COMPLEX as c, COMPLEX_STAIRS } from './sanya-sizhong-complex.js';
 import { addInstancedBatch } from './sanya-sizhong-surroundings.js';
 
-// 三段廊道分别均分灯扇间距，避开收口梁；吊杆、棕边灯盘、四片扇叶共三批实例。
+// 各段廊道按各自的板底均分灯扇间距，避开收口梁。
 function buildCorridorFans(group, sections, ceiling, { wood, lamp }) {
   const fans = [], blades = [];
-  for (const { left, right, fanZ } of sections) {
+  for (const { left, right, fanZ, ceilingY = ceiling } of sections) {
     const count = Math.max(1, Math.round((right - left) / 4.5));
     for (let i = 0; i < count; i++) {
-      const position = [left + (i + 0.5) * (right - left) / count, ceiling, fanZ];
+      const position = [left + (i + 0.5) * (right - left) / count, ceilingY, fanZ];
       fans.push({ position });
       for (let k = 0; k < 4; k++) {
         blades.push({ position, rotation: [0, Math.PI / 8 + k * Math.PI / 2, 0] });
@@ -35,9 +35,10 @@ function buildCorridorFans(group, sections, ceiling, { wood, lamp }) {
 }
 
 // 沿墙坐标 u：南北墙为 X、东西墙为 Z。每个洞口只参与一次分段和碰撞登记。
-export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBlock2F }, gatewaySign) {
-  const { floorY, ceiling1FY: y2, ceiling2FY: y3, wallDepth, slabDepth, rooms, womensRestroom: annex } = c;
+export function buildComplexRooms(group, interior1F, interior2F, mats, { addBlock1F, addBlock2F }, gatewaySign) {
+  const { floorY, ceiling1FY: y2, ceiling2FY: y3, wallDepth, slabDepth, rooms, rooms2F, womensRestroom: annex } = c;
   const underside = y2 - slabDepth, half = wallDepth / 2;
+  const upperCeiling = y3 - slabDepth, gatewayCeiling = c.gatewayCeiling2FY;
   const { white, granite, blue, frame, grille, wood, steel, glass, frosted, lamp } = mats;
   const boxes = new Map(), panes = new Map(), lights = [];
   const batch = (map, mat, part) => {
@@ -59,6 +60,39 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
     });
   };
 
+  function classroomSigns(label, a, b, axis, clearHead, head, top) {
+    const sign = gatewaySign(960, 180, (ctx, w, h, text) => {
+      ctx.fillStyle = '#096467';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#b2e5d8';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(9, 9, w - 18, h - 18);
+      text(label, w / 2, h / 2, 122, '#ffffff', w - 58);
+    }, 0.18);
+    const mount = (name, geometry, mat, x, y, z, yaw = 0) => {
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.name = 'Complex_' + name + '2F_' + label;
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = yaw;
+      interior2F.add(mesh);
+    };
+    // 门厅低檐只有 18cm 门楣，薄牌置于亮子外侧，底缘高于净洞。
+    const low = head === top, mid = (a + b) / 2;
+    const y = ((low ? clearHead : head) + top) / 2;
+    const w = low ? 1.04 : 1.30, h = low ? 0.15 : 0.25;
+    mount('RoomPlaque', new THREE.BoxGeometry(w, h, 0.055), frame, mid, y, axis - 0.0275);
+    mount('RoomSign', new THREE.PlaneGeometry(w - 0.024, h - 0.016), sign, mid, y, axis - 0.067, Math.PI);
+
+    // 两面各自朝外，沿走廊从任一方向走来都能正读。
+    const x = b + 0.13, bladeY = Math.min(clearHead + 0.10, top - 0.15);
+    mount('SignBracket', new THREE.BoxGeometry(0.09, 0.12, 0.10), steel, x, bladeY, axis - 0.05);
+    mount('HangingBoard', new THREE.BoxGeometry(0.055, 0.22, 1.06), frame, x, bladeY, axis - 0.63);
+    const face = new THREE.PlaneGeometry(1.036, 0.196);
+    for (const direction of [-1, 1]) {
+      mount('HangingSign', face, sign, x + direction * 0.04, bladeY, axis - 0.63, direction * Math.PI / 2);
+    }
+  }
+
   function facade(side, start, end, axis, base, top, openings, block, depth = wallDepth) {
     const center = axis + depth / 2;
     const part = (mat, a, b, low, high, d0 = axis, d1 = axis + depth) => side
@@ -70,9 +104,9 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       if (side) block(d0, d1, a, b);
       else block(a, b, d0, d1);
     };
-    const window = ({ a, b, sill, head, count, mat, screened }) => {
+    const window = ({ a, b, sill, head, count, mat, screened, sliding }) => {
       const rim = 0.065;
-      const trim = (l, r, bottom, cap) => part(screened ? grille : frame, l, r, bottom, cap,
+      const trim = (l, r, bottom, cap) => part(sliding ? steel : screened ? grille : frame, l, r, bottom, cap,
         center - 0.057, center + 0.057);
       trim(a, b, sill, sill + rim);
       trim(a, b, head - rim, head);
@@ -89,7 +123,8 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
           trim(l, r, divider, divider + 0.045);
           panel(mat, side, center, l, r, divider + 0.045, head - rim);
         }
-        panel(mat, side, center, l, r, sill + rim, fanlight ? divider : head - rim);
+        const track = sliding ? center + (i ? 0.018 : -0.018) : center;
+        panel(mat, side, track, l, r, sill + rim, fanlight ? divider : head - rim);
       }
       if (screened) {
         for (let i = 0; i <= 15; i++) {
@@ -102,7 +137,7 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       }
     };
 
-    function door({ a, b, head, rim, style, label }) {
+    function door({ a, b, head, rim, style, label, clearHead, rear }) {
       const left = a + rim, right = b - rim;
       const trim = style === 'blue' ? blue : style === 'dance' ? wood : frame;
       part(trim, a, left, base, head - rim);
@@ -110,10 +145,21 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       part(trim, a, b, head - rim, head);
       stop(a, left);
       stop(right, b);
-      if (style === 'closed') {
-        part(blue, left, right, base, head - rim, axis + 0.048, axis + 0.114);
-        part(steel, right - 0.14, right - 0.10, base + 0.88, base + 1.22, axis - 0.03, axis + 0.048);
-        stop(left, right);
+      if (style === 'classroom') {
+        // 横梃下皮即净高。前门向西、后门向东贴垛内开，门叶从墙内皮起算。
+        part(frame, left, right, clearHead, clearHead + rim);
+        panel(glass, false, center, left, right, clearHead + rim, head - rim);
+        const back = axis + depth, tip = back + right - left;
+        const x0 = rear ? right : left - rim, x1 = x0 + rim;
+        const bottom = base + 0.035, belt = base + 1.04, cap = clearHead - 0.025;
+        box(frame, x0, x1, bottom, belt, back, tip);
+        box(frame, x0, x1, cap - 0.09, cap, back, tip);
+        for (const z of [back, tip - 0.09]) box(frame, x0, x1, belt, cap - 0.09, z, z + 0.09);
+        panel(glass, true, (x0 + x1) / 2, back + 0.09, tip - 0.09, belt, cap - 0.09);
+        const handle = rear ? x1 : x0 - 0.04;
+        box(steel, handle, handle + 0.04, base + 0.84, base + 0.99, tip - 0.24, tip - 0.08);
+        stop(x0, x1, back, tip);
+        if (!rear) classroomSigns(label, a, b, axis, clearHead, head, top);
         return;
       }
       const width = right - left;
@@ -156,7 +202,7 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       face.name = 'Complex_RoomSign_' + label;
       face.position.set(side ? axis - 0.12 : middle, y, side ? middle : axis - 0.12);
       face.rotation.y = side ? -Math.PI / 2 : Math.PI;
-      interior1F.add(face);
+      (base === y2 ? interior2F : interior1F).add(face);
     }
 
     let last = start;
@@ -236,17 +282,12 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
     addBlock1F(x - half, x + half, room.minZ + wallDepth, south);
   }
 
+  const stairEntry = (mid, y) => [{ a: mid - 1.8, b: mid + 1.8, head: y + 2.70 }];
   for (const room of row) {
     const stair = COMPLEX_STAIRS.includes(room);
-    const { minX: a, maxX: b } = room, mid = (a + b) / 2;
-    const stairEntry = y => [{ a: mid - 1.8, b: mid + 1.8, head: y + 2.70 }];
-    const apertures = stair ? stairEntry(floorY) : northOpenings.get(room);
+    const { minX: a, maxX: b } = room;
+    const apertures = stair ? stairEntry((a + b) / 2, floorY) : northOpenings.get(room);
     facade(false, a, b, room.minZ, floorY, underside, apertures, addBlock1F);
-    // 二层门扇保持关闭；梯间仍有 3.6m 净开口。窗洞按楼层抬升，保留门窗节奏。
-    const upper = stair ? stairEntry(y2) : apertures.map(opening => opening.style
-      ? { ...opening, style: 'closed', head: y2 + 2.40 }
-      : { ...opening, sill: y2 + 0.92, head: y2 + 2.55, screened: false });
-    facade(false, a, b, north2, y2, y3 - slabDepth, upper, addBlock2F);
     if (stair) continue;
 
     const high = room === rooms.deyu || room === rooms.mensRestroom;
@@ -254,21 +295,14 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
     const southWindows = bays(room, spans, high ? 3.40 : 2.65, 4.25,
       room === rooms.mensRestroom ? frosted : glass);
     facade(false, a, b, south, floorY, underside, southWindows, addBlock1F, c.maxZ - south);
-    facade(false, a, b, south, y2, y3 - slabDepth, bays(room, spans, 5.94, 7.64), addBlock2F, c.maxZ - south);
     const right = b === east ? b : b - half;
     lightGrid(lights, a + half, right, room.minZ + wallDepth, south, underside);
-    lightGrid(upperLights, a + half, right, north2 + wallDepth, south, y3 - slabDepth);
   }
 
   // 德育室紧接党建墙背侧；男厕东墙的北段与女厕入口墙共用。
   facade(true, rooms.deyu.minZ + wallDepth, south, west - half, floorY, underside, [], addBlock1F);
   facade(true, annex.maxZ, c.maxZ, east, floorY, underside,
     [win(10.0, 12.2, 3.47, 4.24, 2, frosted)], addBlock1F);
-  for (const x of [west + 0.02, east]) {
-    // 西侧靠近门厅柱帽，外表面退到 -39.38；南端不越过公告栏与空调背面。
-    const slots = [win(3.28, 5.62, 5.98, 7.62), win(6.33, 8.84, 5.98, 7.62), win(9.65, 11.86, 5.98, 7.62)];
-    facade(true, north2 + wallDepth, south, x, y2, y3 - slabDepth, slots, addBlock2F);
-  }
 
   // 女厕西墙仅在走廊开门，门南至外伸段末端整段实砌。
   const { minZ, maxZ, minX, maxX } = annex;
@@ -280,15 +314,90 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
   for (const z of [minZ, maxZ - wallDepth]) {
     facade(false, minX + wallDepth, maxX, z, floorY, underside, [highPane(minX + 0.65, maxX - 0.65)], addBlock1F);
   }
-  const privacy = (a, b, z0, z1) => {
-    box(white, a, b, floorY, floorY + 2.22, z0, z1);
-    addBlock1F(a, b, z0, z1);
-  };
-  // 男厕入口内净深 1.42m，沿折墙东侧留 1.38m；女厕从挡墙西侧 1.42m 通道南行。
-  privacy(rooms.mensRestroom.minX + half, 10.42, 3.60, 3.78);
-  privacy(10.24, 10.42, 3.78, 4.56);
-  privacy(13.40, 13.58, minZ + wallDepth, 0.42);
+  // 两层挡墙垂直对齐，男厕绕折墙东侧、女厕从挡墙西侧进入。
+  function privacyWalls(base, block) {
+    const privacy = (a, b, z0, z1) => {
+      box(white, a, b, base, base + 2.22, z0, z1);
+      block(a, b, z0, z1);
+    };
+    privacy(rooms.mensRestroom.minX + half, 10.42, 3.60, 3.78);
+    privacy(10.24, 10.42, 3.78, 4.56);
+    privacy(13.40, 13.58, minZ + wallDepth, 0.42);
+  }
+  privacyWalls(floorY, addBlock1F);
   lightGrid(lights, minX + wallDepth, maxX - wallDepth, minZ + wallDepth, maxZ - wallDepth, underside);
+
+  // 二层北、南墙各自连续分段，纵隔墙只占内皮之间的净深。
+  const gateway = rooms2F.class202;
+  const front2 = north2 + wallDepth, south2 = gateway.maxZ;
+  function partition2F(x, top) {
+    box(white, x, x + wallDepth, y2, top, front2, south2);
+    addBlock2F(x, x + wallDepth, front2, south2);
+  }
+  partition2F(gateway.minX, gatewayCeiling);
+  partition2F(gateway.maxX - half, gatewayCeiling);
+  // 高差上段退至综合楼一侧，与门厅内檐端接，下面已有共墙碰撞。
+  box(white, gateway.maxX, gateway.maxX + wallDepth, gatewayCeiling, upperCeiling, front2, south2);
+  for (const room of [rooms2F.chemLab2, rooms2F.chemLab1]) partition2F(room.minX - half, upperCeiling);
+
+  const upperEntry = (...args) => ({ ...entry(...args), head: y2 + 2.40 });
+  const sliding = pane => ({ ...pane, sliding: true });
+  for (const room of Object.values(rooms2F)) {
+    const { minX: a, maxX: b, minZ: north, maxZ: back, inGateway, signLabel } = room;
+    const mid = (a + b) / 2;
+    if (room === rooms2F.westStair || room === rooms2F.eastStair) {
+      // 原梯灯居中，只在平台两端补灯；侧墙、南窗及其碰撞由下方贯层梯井独占。
+      facade(false, a, b, north, y2, upperCeiling, stairEntry(mid, y2), addBlock2F);
+      for (const x of [mid - 1.50, mid + 1.50]) {
+        upperLights.push({ position: [x, upperCeiling - 0.035, north + 0.32], scale: [0.84, 0.07, 0.22] });
+      }
+      continue;
+    }
+    const top = inGateway ? gatewayCeiling : upperCeiling;
+    if (room === rooms2F.mensRestroom) {
+      const high = (l, r, count = 2) => win(l, r, y2 + 1.82, y2 + 2.59, count, frosted);
+      facade(false, a, b, north, y2, top, [upperEntry(8.8, 10.2, 'open', room.label), high(11, 11.58, 1)], addBlock2F);
+      facade(false, a, b + wallDepth, back, y2, top, [high(a + 0.51, b - 0.51)], addBlock2F, c.maxZ - back);
+      facade(true, annex.maxZ, back, b, y2, top, [high(10, 12.2)], addBlock2F);
+    } else {
+      // 门厅西端先让过柱墩；每洞 1.30m，扣掉两根 5cm 门框后净宽 1.20m。
+      const width = 1.30;
+      const frontDoor = a + (inGateway ? 1.55 : 0.55), rearDoor = b - 0.55 - width;
+      const door = (x, rear) => ({
+        a: x, b: x + width, style: 'classroom', rim: 0.05, label: signLabel, rear,
+        clearHead: inGateway ? 7.12 : y2 + 2.40, head: inGateway ? top : y2 + 2.82,
+      });
+      const sill = inGateway ? 5.90 : y2 + 0.92, head = inGateway ? 7.10 : y2 + 2.55;
+      const split = (frontDoor + width + rearDoor) / 2;
+      facade(false, a, b, north, y2, top, [
+        door(frontDoor, false),
+        sliding(win(frontDoor + width + 0.35, split - 0.16, sill, head)),
+        sliding(win(split + 0.16, rearDoor - 0.35, sill, head)),
+        door(rearDoor, true),
+      ], addBlock2F);
+      const count = room === rooms2F.class201 ? 4 : 3;
+      // 西南角给教学楼原有的收口墙（东皮 -48.41、北皮 13.16）让出 9×4cm。
+      const start = inGateway ? -48.41 : a;
+      if (inGateway) {
+        box(white, a, start, y2, top, back, 13.16);
+        addBlock2F(a, start, back, 13.16);
+      }
+      facade(false, start, b, back, y2, top, bays(room, count, sill, head).map(sliding), addBlock2F, c.maxZ - back);
+    }
+    lightGrid(upperLights, a + (inGateway ? wallDepth : half), b === east ? b : b - half, front2, back, top);
+  }
+
+  // 外伸女厕西墙兼作男厕东隔墙，三面高窗与首层上下对齐。
+  const high2 = (a, b) => win(a, b, y2 + 1.83, y2 + 2.62, 2, frosted);
+  facade(true, minZ, maxZ, minX, y2, upperCeiling,
+    [upperEntry(-1.60, 0.20, 'open', c.womensRestroom2F.label, 0.10)], addBlock2F);
+  facade(true, minZ + wallDepth, maxZ - wallDepth, maxX - wallDepth, y2, upperCeiling,
+    [high2(-1.4, 1.0), high2(2.4, 4.8), high2(6.2, 8.6)], addBlock2F);
+  for (const z of [minZ, maxZ - wallDepth]) {
+    facade(false, minX + wallDepth, maxX, z, y2, upperCeiling, [high2(minX + 0.65, maxX - 0.65)], addBlock2F);
+  }
+  privacyWalls(y2, addBlock2F);
+  lightGrid(upperLights, minX + wallDepth, maxX - wallDepth, minZ + wallDepth, maxZ - wallDepth, upperCeiling);
 
   // 整层板只铺到梯口；南端补窗台下的窄条，井中绝不铺贯通楼板。
   const slab = (x0, x1, z0, z1, top) => box(white, x0, x1, top - slabDepth, top, z0, z1);
@@ -364,10 +473,13 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
   }
   addInstancedBatch(group, 'Complex_LoggiaDownlights', new THREE.CylinderGeometry(0.14, 0.12, 0.068, 20),
     lamp, spots);
-  buildCorridorFans(group, sections, y3 - slabDepth, mats);
+  buildCorridorFans(group, [
+    { left: gateway.minX, right: gateway.maxX, fanZ: 0, ceilingY: gatewayCeiling },
+    ...sections,
+  ], upperCeiling, mats);
   const unit = new THREE.BoxGeometry();
   addInstancedBatch(interior1F, 'Complex_CeilingLights1F', unit, lamp, lights);
-  addInstancedBatch(group, 'Complex_CeilingLights2F', unit, lamp, upperLights);
+  addInstancedBatch(interior2F, 'Complex_CeilingLights2F', unit, lamp, upperLights);
   for (const [mat, items] of boxes) {
     addInstancedBatch(group, 'Complex_WallsAndFrames_' + mat.id, unit, mat, items,
       { castShadow: true, receiveShadow: true });

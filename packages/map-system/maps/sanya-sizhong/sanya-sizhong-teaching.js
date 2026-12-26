@@ -7,7 +7,7 @@ export const SANYA_TEACHING = Object.freeze({
   maxZ: 16.9,
   eastWing: Object.freeze({ minX: -69.4, maxX: -48.6, minZ: -27.7, maxZ: 16.9 }),
   northWing: Object.freeze({ minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: -27.7 }),
-  complexBridge2F: Object.freeze({ minX: -48.6, maxX: -39.65, minZ: -2.20, maxZ: 12.80 }),
+  complexBridge2F: Object.freeze({ minX: -48.6, maxX: -39.50, minZ: -2.20, maxZ: 13.00 }),
   floorYs,
   floorY: floorYs[0],
   groundY: 0.10,

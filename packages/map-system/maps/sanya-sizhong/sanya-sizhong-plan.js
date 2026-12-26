@@ -31,7 +31,7 @@ export const PLAN = {
     { id: 'south_dorm',      name: '宿舍楼',         minX: -47.4, maxX:   8.4, minZ:  32.4, maxZ: 46.6, height: 23.2 },
     { id: 'sw_annex',        name: '小门西侧附楼',   minX: -72.8, maxX: -55.2, minZ:  34.2, maxZ: 49.8, height: 16.5 },
     { id: 'grand_podium',    name: '操场主席台',     ...PODIUM_FOOTPRINT, height: 8.35 },
-    { id: 'se_offcampus',    name: '东南校外建筑',   minX:  17.0, maxX:  57.5, minZ: -13.5, maxZ: 36.5, height: 28.0 },
+    { id: 'se_offcampus',    name: '东南校外建筑',   minX:  20.0, maxX:  60.5, minZ: -13.5, maxZ: 36.5, height: 28.0 },
   ],
 
   // 2. 周边主干道（东侧解放四路）
