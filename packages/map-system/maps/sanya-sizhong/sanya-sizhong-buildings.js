@@ -4624,27 +4624,36 @@ function buildGatewayCeiling(grp, palette) {
   }
 }
 
-/** 依柱身、屏幕背墙和九级台阶分段，主席台两侧通口全部让开。 */
-function buildComplexNorthGuards(group, pierXs, steel, addBlock1F) {
+/** 北廊白瓷矮墙、方栅和宽压顶共用柱间净跨，东北角回收到内退柱。 */
+function buildComplexNorthGuards(group, pierXs, returnPierZ, planterBay, white, addBlock1F) {
   const { minX, maxX, minZ, floorY, eastNorthSteps } = SANYA_COMPLEX;
   const { cx, halfW } = PODIUM_AND_FLAG_SPEC.podium;
-  const z = minZ + 0.08, parts = [];
-  const guard = (a, b, height) => {
-    if (b <= a) return;
-    const count = Math.ceil((b - a) / 0.96);
-    for (let i = 0; i <= count; i++) {
-      parts.push({ position: [a + 0.03 + (b - a - 0.06) * i / count, floorY + (height - 0.065) / 2, z],
-        scale: [0.05, height - 0.065, 0.05] });
-    }
-    parts.push({ position: [(a + b) / 2, floorY + height - 0.0325, z], scale: [b - a, 0.065, 0.08] });
+  const parts = [], tiled = [], eastDepth = 0.26, joint = 0.006;
+  // 压顶外皮退进地台 5mm，碰撞只占台内的实际宽度。
+  const guard = (a, b, turnX = null) => {
+    const length = b - a - 2 * joint;
+    if (length < 0.07) return;
+    const turn = turnX !== null;
+    const east = turn || a >= cx + halfW;
+    const depth = east ? eastDepth : 0.20;
+    const axis = turn ? turnX : minZ + depth / 2 + 0.005;
+    const part = (u, y, w, h, d, batch = parts) => batch.push({
+      position: turn ? [axis, floorY + y, u] : [u, floorY + y, axis],
+      scale: [w, h, d], rotation: turn ? [0, Math.PI / 2, 0] : undefined,
+    });
+    // 东廊下半段为实墙，带收边的宽压顶下留出透空方栅。
+    const base = east ? 0.43 : 0.22, cap = east ? 0.99 : 0.88;
+    const capH = east ? 0.13 : 0.07, bar = east ? 0.084 : 0.07;
+    const finish = east && length > 1.5 ? tiled : parts;
+    part((a + b) / 2, joint + base / 2, length, base, depth - 0.04, finish);
+    part((a + b) / 2, cap + capH / 2, length, capH, depth, finish);
+    if (east) part((a + b) / 2, base + 0.025, length, 0.042, depth - 0.016);
+    const count = Math.max(1, Math.round(length / (east ? 0.205 : 0.18)));
     for (let i = 0; i < count; i++) {
-      const span = (b - a - 0.06) / count;
-      for (const h of [0.31, 0.61]) {
-        parts.push({ position: [a + 0.03 + span * (i + 0.5), floorY + h * height, z],
-          scale: [span - 0.05, 0.035, 0.035] });
-      }
+      part(a + joint + length * (i + 0.5) / count, (cap + base + joint) / 2, bar, cap - base + 0.01, bar);
     }
-    addBlock1F(a, b, z - 0.04, z + 0.04);
+    if (turn) addBlock1F(axis - depth / 2, axis + depth / 2, a, b);
+    else addBlock1F(a, b, axis - depth / 2, axis + depth / 2);
   };
   const gaps = [
     ...pierXs.map(x => [x - 0.50, x + 0.50]),
@@ -4652,11 +4661,24 @@ function buildComplexNorthGuards(group, pierXs, steel, addBlock1F) {
   ].sort(([a], [b]) => a - b);
   let start = minX;
   for (const [a, b] of gaps) {
-    if (a - start >= 0.20) guard(start, a, 0.95);
+    if (a - start >= 0.20) guard(start, a);
     start = Math.max(start, b);
   }
-  guard(start, maxX, 0.95);
-  addInstancedBatch(group, 'Complex_LoggiaRails1F', new THREE.BoxGeometry(), steel, parts);
+  guard(start, maxX);
+  if (maxX - eastDepth - joint >= eastNorthSteps.maxX) {
+    guard(minZ + eastDepth + 0.005, returnPierZ - 0.50, maxX - eastDepth / 2 - joint);
+  }
+  // 花盆背后的短栏沿台阶西侧折回，在近侧灰砖柱处收口。
+  guard(planterBay.faceZ, planterBay.postZ - planterBay.half, planterBay.postX + 0.12);
+  const railGeometry = new THREE.BoxGeometry();
+  addInstancedBatch(group, 'Complex_LoggiaRails1F', railGeometry, white, parts);
+  const railTile = makeMat({ roughness: 0.8, map: makeSignDataTexture(512, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#a6aaab';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f8f8f2';
+    for (let i = 0; i < w; i += 64) ctx.fillRect(i + 1, 1, 62, h - 2);
+  }) });
+  addInstancedBatch(group, 'Complex_LoggiaTileTrim1F', railGeometry, railTile, tiled);
 }
 
 /** 从低端向高端描一条实心阶梯剖面，每跑只挤出一次。 */
@@ -4671,6 +4693,44 @@ function createPodiumStepGeometry(length, count, bottom, top, depth) {
   profile.lineTo(length, bottom);
   profile.closePath();
   return new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: false });
+}
+
+// 只在建图时烘一次。复用真实碰撞轮廓给石椅、花盆、柱脚和墙根压暗，不叠地面或加实时灯。
+function finishLoggiaTiles(mat, blocks, piers) {
+  const { podium, minZ, corridor1F } = SANYA_COMPLEX;
+  const pad = 0.5, x0 = podium.maxX - pad, z0 = minZ - pad;
+  const width = corridor1F.maxX + pad - x0, depth = corridor1F.maxZ + pad - z0;
+  const mask = makeSignDataTexture(512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.setTransform(w / width, 0, 0, h / depth, -x0 * w / width, -z0 * h / depth);
+    const light = ctx.createLinearGradient(podium.maxX, 0, podium.maxX + 1.5, 0);
+    light.addColorStop(0, '#000');
+    light.addColorStop(1, '#fff');
+    ctx.fillStyle = light;
+    ctx.fillRect(podium.maxX, minZ, corridor1F.maxX - podium.maxX, corridor1F.maxZ - minZ);
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    for (const [a, b, front, back] of blocks) {
+      if (b < podium.maxX || a > corridor1F.maxX || front > corridor1F.maxZ || back < minZ) continue;
+      ctx.fillRect(a, front, b - a, back - front);
+    }
+    for (const { position: [x, , z], scale: [w, , d] } of piers) ctx.fillRect(x - w / 2, z - d / 2, w, d);
+  });
+  // 和顶面 1.60m 世界 UV 共用原点，四周留黑边避免采样溢出东廊。
+  const { cx, northZ } = COMPLEX_GATEWAY_SPEC;
+  mask.repeat.set(1.6 / width, -1.6 / depth);
+  mask.offset.set((cx - x0) / width, 1 - (northZ - z0) / depth);
+  mask.colorSpace = THREE.NoColorSpace;
+  mat.emissiveMap = mask;
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      float loggia = texture2D(emissiveMap, vEmissiveMapUv).r;
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 0.99, 0.72), loggia);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.21, 0.16, 0.087) * loggia;
+      roughnessFactor -= 0.34 * loggia;`);
+  };
 }
 
 /** 首层与退台共用柱网；门洞、栏杆按玩家脚下楼层筛选。 */
@@ -4701,11 +4761,12 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
   grp.add(interior1F, interior2F, interior3F);
   const podium = PODIUM_AND_FLAG_SPEC.podium;
   const { cx, halfW } = podium;
+  const columnZ = c.northLoggia.minZ + 0.40;
+  const planterBay = { x: 6.36, faceZ: columnZ + 0.50, postX: 6.50, postZ: -4.02, half: 0.36 };
   const sides = [
     { name: 'West', x0: minX, x1: cx - halfW, columns: [-38.76, -37.04, -29.36] },
-    { name: 'East', x0: cx + halfW, x1: maxX, columns: [-9.84, -5.75, -1.60, 2.45, 6.36] },
+    { name: 'East', x0: cx + halfW, x1: maxX, columns: [-9.84, -5.75, -1.60, 2.45, planterBay.x] },
   ];
-  const columnZ = c.northLoggia.minZ + 0.40;
   const returnPierX = maxX - 0.61, returnPierZ = minZ + 1.98;
   const baseTop = groundY + 0.43;
   const box = (name, mat, x0, x1, y0, y1, z0, z1) => {
@@ -4776,7 +4837,9 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
   const foundationTop = floorY - 0.23;
   foundation('PlinthFoot', granite, groundY, baseTop, 0.57);
   foundation('Plinth', granite, baseTop, foundationTop, 0.50);
-  foundation('Floor1F', [paving, tiles], foundationTop, floorY, 0.50);
+  // 首层沿用原有砖缝和单一顶面，陈设到位后再给东廊烘色。
+  const floorTiles = makeMat({ map: tiles.map, roughness: tiles.roughness });
+  foundation('Floor1F', [paving, floorTiles], foundationTop, floorY, 0.50);
 
   // 西跑由东低端向西升，东跑由西低端向东升，与地面采样的量距方向一致。
   const indoor = c.podiumIndoorSteps;
@@ -4892,9 +4955,37 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
   box('GatewayLoggiaBeamCap', white, gatewayWestX, minX, y3 - 0.20, y3, minZ - 0.20, beamBackZ);
   box('GatewayLoggiaSoffit', white, gatewayWestX, minX, soffitBottom, y3, beamBackZ, edgeZ + 0.14);
   const capitalBottom = wingBeamY - 0.24;
+  // 东廊只在首层做瓷砖饰面；转角柱外缘的灰砖与白瓷共用一张贴图，不套第二层柱壳。
+  const pierTile = (corner = false) => makeMat({
+    roughness: 0.76, emissive: 0xffedce, emissiveIntensity: 0.12,
+    map: makeSignDataTexture(192, 576, (ctx, w, h) => {
+      ctx.fillStyle = '#c6c7c4';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 96) {
+        for (let x = 0; x < w; x += 96) {
+          ctx.fillStyle = '#fffdf8';
+          ctx.fillRect(x + 1, y + 1, 94, 94);
+        }
+        if (corner) {
+          ctx.fillStyle = '#737979';
+          ctx.fillRect(0, y, 56, 96);
+          ctx.fillStyle = y % 192 ? '#888f90' : '#959a98';
+          ctx.fillRect(1, y + 1, 53, 94);
+        }
+      }
+    }),
+  });
+  const eastPiers = [], cornerPiers = [];
   const pier = (name, x, z) => {
     box(name + 'Base', granite, x - 0.57, x + 0.57, groundY, baseTop, z - 0.57, z + 0.57);
-    box(name + 'Shaft', granite, x - 0.50, x + 0.50, baseTop, capitalBottom, z - 0.50, z + 0.50);
+    const east = x >= podium.maxX;
+    if (east) {
+      box(name + 'Foot', granite, x - 0.50, x + 0.50, baseTop, floorY, z - 0.50, z + 0.50);
+      (x === returnPierX || x === planterBay.x ? cornerPiers : eastPiers).push({
+        position: [x, (floorY + y2) / 2, z], scale: [1, y2 - floorY, 1],
+      });
+    }
+    box(name + 'Shaft', granite, x - 0.50, x + 0.50, east ? y2 : baseTop, capitalBottom, z - 0.50, z + 0.50);
     box(name + 'Capital', white, x - 0.59, x + 0.59, capitalBottom, wingBeamY, z - 0.59, z + 0.59);
     addLowerBlock(x - 0.57, x + 0.57, z - 0.57, z + 0.57);
   };
@@ -4904,6 +4995,18 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
     box(`${name}LoggiaBeamCap`, white, x0, x1, y3 - 0.20, y3, minZ - 0.20, beamBackZ);
   }
   pier('EastLoggiaReturnPier', returnPierX, returnPierZ);
+  // 柱脚落在挑空北廊现有地砖上，向上接至板底，不侵入台阶或主走廊。
+  const { postX, postZ, half: postHalf } = planterBay;
+  cornerPiers.push({
+    position: [postX, (floorY + y2) / 2, postZ], scale: [postHalf * 2, y2 - floorY, postHalf * 2],
+  });
+  box('EastPlanterPierUpper', granite, postX - postHalf, postX + postHalf, y2, soffitBottom,
+    postZ - postHalf, postZ + postHalf);
+  addLowerBlock(postX - postHalf, postX + postHalf, postZ - postHalf, postZ + postHalf);
+  const pierGeometry = new THREE.BoxGeometry();
+  const shadows = { castShadow: true, receiveShadow: true };
+  addInstancedBatch(grp, 'Complex_EastLoggiaPiers1F', pierGeometry, pierTile(), eastPiers, shadows);
+  addInstancedBatch(grp, 'Complex_ReturnPier1F', pierGeometry, pierTile(true), cornerPiers, shadows);
   box('EastLoggiaReturnBeam', granite, maxX - 1.21, maxX, wingBeamY, y3 - 0.20, beamBackZ, -4.20);
   box('EastLoggiaReturnCap', white, maxX - 1.21, maxX, y3 - 0.20, y3, beamBackZ, -4.20);
   // 三层按台口两侧分板，独立于四层以上的蓝图裁口；东端回梁只占到 Z=-4.20。
@@ -4955,6 +5058,7 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
   };
   const mats = {
     white, granite, flightGeometry: teachingFlightGeometry(c.stairSteps),
+    loggiaWhite: makeMat({ color: 0xfffcf4, roughness: 0.87, emissive: 0xffe9cd, emissiveIntensity: 0.14 }),
     // 每面两列十行白瓷砖，灰缝画在柱面贴图内。
     columnTile: makeMat({ roughness: 0.78, map: makeSignDataTexture(128, 640, (ctx, w, h) => {
       ctx.fillStyle = '#d4dadd';
@@ -4968,6 +5072,7 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
     steel: makeMat({ color: 0xc4ced4, roughness: 0.54, metalness: 0.36 }),
     lamp: makeMat({ color: 0xfffef6, emissive: 0xfffaeb, emissiveIntensity: 0.82, roughness: 0.8 }),
     glass: pane(0x81b4a9, 0.44), frosted: pane(0xd5e7e2, 0.89),
+    libraryGlass: pane(0x36775d, 0.70),
     frame: makeMat({ color: 0x40645e, roughness: 0.84 }),
     grille: makeMat({ color: 0x246347, roughness: 0.82 }),
     blue: makeMat({ color: 0x163e65, roughness: 0.82 }),
@@ -4977,10 +5082,11 @@ function buildComplexFirstFloor(parent, palette, { addLowerBlock, tiles }) {
   buildComplexRooms(grp, interior1F, interior2F, mats, blocks, gatewaySign);
   buildComplexThirdFloor(grp, interior3F, mats, blocks, gatewaySign);
   buildComplexThirdFloorFurnishings(interior3F, { addBlock3F, gatewaySign });
-  buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gatewaySign });
+  buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gatewaySign, planterBay });
   buildComplexSecondFloorFurnishings(interior2F, { addBlock2F, gatewaySign });
   const stairs = COMPLEX_STAIRS.map(spec => buildComplexStairwell(grp, spec, mats, { ...blocks, interior3F }));
-  buildComplexNorthGuards(grp, pierXs, mats.steel, addBlock1F);
+  buildComplexNorthGuards(grp, pierXs, returnPierZ, planterBay, white, addBlock1F);
+  finishLoggiaTiles(floorTiles, blocks1F, [...eastPiers, ...cornerPiers]);
 
   const isBlocked = (x, z, r = 0, y = floorY) => {
     const westLimit = y < 4.5 ? minX : gatewayWestX - 0.05;

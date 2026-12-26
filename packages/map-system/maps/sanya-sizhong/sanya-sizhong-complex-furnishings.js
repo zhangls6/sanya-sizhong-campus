@@ -10,7 +10,7 @@ const alongX = [0, 0, east], alongZ = [east, 0, 0];
 const deck = 0.024;
 
 // 所有陈设的 Y 坐标从首层完成面量起；碰撞仍用校园的 X/Z 坐标。
-export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gatewaySign }) {
+export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gatewaySign, planterBay }) {
   const root = new THREE.Group();
   root.name = 'Complex_Furnishings1F';
   root.position.y = c.floorY;
@@ -49,16 +49,18 @@ export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gate
     mesh.position.set(x, y, z);
     mesh.rotation.y = yaw;
     root.add(mesh);
+    return mesh;
   };
 
   // 画框以背板中心定位。画面比背板正面再向外 24mm，边框与画面不叠面。
   function plaque(name, mat, x, y, z, w, h, yaw, rim = walnut) {
     box(rim, x, y, z, w, h, 0.044, [0, yaw, 0]);
-    face(name, mat, x + Math.sin(yaw) * 0.046, y, z + Math.cos(yaw) * 0.046, w - 0.042, h - 0.042, yaw);
+    const sign = face(name, mat, x + Math.sin(yaw) * 0.046, y, z + Math.cos(yaw) * 0.046, w - 0.042, h - 0.042, yaw);
     if (y - h / 2 < 2) {
       const side = yaw === east || yaw === west;
       block(x, z, side ? 0.10 : w, side ? w : 0.10);
     }
+    return sign;
   }
   function lettering(label, paper, color, fontSize, width = 960) {
     return gatewaySign(width, 150, (ctx, w, h, text) => {
@@ -72,7 +74,7 @@ export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gate
   }
 
   const kit = { root, batch, box, frame, pipe, drum, bulb, oval, block, face, plaque, lettering, gatewaySign };
-  furnishLoggia(kit);
+  furnishLoggia(kit, planterBay);
   furnishStudio(kit);
   furnishLibrary(kit);
   furnishOffices(kit);
@@ -85,12 +87,77 @@ export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gate
   }
 }
 
-// 原木条长椅朝 +Z，分开的座板和靠背共用深灰钢架。
-function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySign }) {
+// 两层沿用各自的实例批次和碰撞层。白瓷盆带翻边，土面内收，叶从盆心向外弯垂。
+export function furnishCorridorPlants({ batch, drum, oval, block }, pots) {
+  const profile = [[0, 0], [0.68, 0], [0.73, 0.10], [0.94, 1.78], [1, 1.82],
+    [1, 1.98], [0.88, 2], [0.84, 1.73], [0, 1.73]];
+  const pot = batch('CorridorPots', new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 20));
+  const blade = new THREE.SphereGeometry(1, 8, 8);
+  const pos = blade.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = (pos.getY(i) + 1) / 2;
+    pos.setXYZ(i, t * t + pos.getX(i) * 0.065, t + 0.23 * Math.sin(Math.PI * t), pos.getZ(i) * (1.3 - t));
+  }
+  blade.computeVertexNormals();
+  const leaf = batch('CorridorLeaves', blade);
+  const green = [0x286349, 0x51834b, 0x709b50], red = [0x883e43, 0xbd5142, 0x476839];
+  for (const [x, z, r, ruby, shape] of pots) {
+    pot(0xfaf9f2, x, 0.005, z, r, r, r);
+    drum(0x534437, x, 0.005 + r * 1.82, z, r * 0.85, 0.018, r * 0.85);
+    block(x, z, r * 2, r * 2);
+    if (shape) drum(0xd7d7d1, x, r * 0.89, z, r * 0.85, 0.025, r * 0.85);
+    if (shape === 'shrub') {
+      // 深色内冠上错开几团新叶，沿用陶瓷件的椭球批次。
+      drum(0x685139, x, r * 2.64, z, r * 0.085, r * 1.7, r * 0.085);
+      oval(0x365c37, x, r * 3.66, z, r * 1.14, r * 1.18, r * 1.14);
+      for (let i = 0; i < 11; i++) {
+        const angle = i * 2.4, offset = r * (i < 7 ? 0.95 : 0.61);
+        oval(green[i % 3], x + Math.cos(angle) * offset, r * (3.14 + 0.14 * i),
+          z + Math.sin(angle) * offset, r * 0.57, r * 0.52, r * 0.58);
+      }
+      continue;
+    }
+    const broad = shape === 'broad';
+    for (let i = 0; i < 12; i++) {
+      const reach = (i < 7 ? 1.23 : 0.73) * (broad ? 1.32 : 1);
+      const height = (i < 7 ? 1.25 : 2.20) + 0.19 * (i % 4);
+      const tilt = broad ? (i < 7 ? -0.48 : -0.20) : 0;
+      leaf((ruby ? red : green)[i % 3], x, r * 1.80, z, r * reach, r * height, r * (broad ? 0.78 : 0.39),
+        [0, x + i * 2.4, tilt]);
+    }
+  }
+}
+
+// 按梁底、门头和梯口分段。槽背离墙 25mm，吊接短管、音箱及前网都在通行净高以上。
+export function furnishCorridorAudio({ batch }, wall, sections) {
+  const part = batch('CorridorAudio');
+  for (const { y, spans, speakers } of sections) {
+    for (const [a, b] of spans) {
+      part(0x202427, (a + b) / 2, y, wall - 0.052, b - a, 0.068, 0.054);
+    }
+    // 门厅低檐用扁箱，连同接管总下挂量不超过槽中心到 2m 净高线的距离。
+    const scaleY = Math.min(1, (y - 2) / 0.40);
+    for (const x of speakers) {
+      const speaker = (color, drop, offset, w, h, d) =>
+        part(color, x, y - drop * scaleY, wall - offset, w, h * scaleY, d);
+      speaker(0x303439, 0.057, 0.066, 0.047, 0.084, 0.04);
+      speaker(0x171a1d, 0.24, 0.12, 0.25, 0.32, 0.168);
+      speaker(0x353a3d, 0.23, 0.208, 0.211, 0.257, 0.018);
+      for (let i = -3; i <= 3; i++) {
+        speaker(0x171a1d, 0.23 + i * 0.032, 0.219, 0.181, 0.012, 0.009);
+      }
+      speaker(0xc0bbb0, 0.38, 0.207, 0.046, 0.012, 0.012);
+    }
+  }
+}
+
+function furnishLoggia(kit, { x: pierX, faceZ }) {
+  const { batch, box, frame, bulb, block, face, plaque, gatewaySign } = kit;
   // 陈设统一贴房间北墙。最靠北的垃圾桶前缘为 Z=1.52，距舞台背墙净宽 1.67m。
   const roomWallZ = c.corridor1F.maxZ;
+  // 原木条长椅朝 +Z，分开的座板和靠背共用深灰钢架。
   const slat = batch('LoggiaBenchSlats');
-  for (const x of [-34.53, -31.47, 4.47]) {
+  for (const x of [-34.53, -31.47]) {
     const z = -5.90, width = 2.54;
     block(x, z, width, 0.54);
     for (let i = 0; i < 4; i++) {
@@ -106,6 +173,65 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
       }
     }
   }
+
+  // 靠背朝操场，座面朝走廊。花岗岩碎点烘在一张小贴图中，远处由 mipmap 收细。
+  const granite = gatewaySign(256, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#f0efeb';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1050; i++) {
+      ctx.fillStyle = ['#c6c4be', '#fffefa', '#a5a5a2', '#d8d7d3'][i % 4];
+      ctx.fillRect((i * 83 + i * i * 7) % w, (i * 61 + Math.floor(i / 13) * 17) % h, 1 + i % 2, 1);
+    }
+  });
+  const stone = batch('LoggiaStoneBench', new THREE.BoxGeometry(), granite);
+  const seatX = 4.32, seatZ = -6.08, width = 1.84;
+  stone(0xc4c6c6, seatX, 0.418, seatZ, width, 0.084, 0.49);
+  stone(0xb9bdc0, seatX, 0.71, seatZ - 0.225, width, 0.38, 0.082, [-0.085, 0, 0]);
+  for (const dx of [-0.625, 0.625]) {
+    stone(0xb5b6b3, seatX + dx, 0.19, seatZ, 0.205, 0.38, 0.394);
+    stone(0xadafac, seatX + dx, 0.503, seatZ - 0.202, 0.114, 0.105, 0.07);
+  }
+  block(seatX, seatZ - 0.02, width, 0.535);
+  // 三盆紧靠同一根石柱转角，灌木盆沿离柱面 2cm，右侧留给短栏。
+  furnishCorridorPlants(kit, [
+    [3.15, -5.93, 0.19, false, 'broad'],
+    [pierX - 0.86, faceZ - 0.09, 0.21, false, 'broad'],
+    [pierX - 0.56, faceZ + 0.25, 0.202, true, 'upright'],
+    [pierX - 0.12, faceZ + 0.21, 0.19, false, 'shrub'],
+  ]);
+
+  // 墙顶走线穿过门牌上方的净带，在横梁两侧和两座梯口断开。
+  furnishCorridorAudio(kit, roomWallZ, [{
+    y: 3.0,
+    spans: [[c.rooms.deyu.minX + 0.04, -33.75], [-33.45, -27.95], [-27.65, -27.04],
+      [-23.36, -22.75], [-22.45, -9.95], [-9.65, 2.85], [3.15, 3.76],
+      [7.44, 8.05], [8.35, c.corridor1F.maxX - 0.04]],
+    speakers: [-36.98, -28.35, -18.85, -10.16, 2.62, 8.56],
+  }]);
+  for (const x of [-1.76, 0.32, 2.34, 3.59, 7.70, 9.77, 11.44]) {
+    frame(iron, x, 3.045, roomWallZ - 0.067, 0.04, 0.15, 0.085);
+  }
+
+  // 图书馆末扇窗到东梯洞口之间的实墙，黄底双栏配红框。
+  const drawNotice = (ctx, w, h, text) => {
+    ctx.fillStyle = '#ffe69a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b43127';
+    ctx.fillRect(0, 0, w, 58);
+    text('校园公示栏', w / 2, 30, 38, '#fff5d3');
+    for (const [i, title] of ['校园安全', '文明校园'].entries()) {
+      const u = 24 + i * 304;
+      text(title, u + 144, 109, 36, '#9a3021');
+      ctx.fillStyle = '#88644a';
+      for (let j = 0; j < 9; j++) ctx.fillRect(u + 23, 158 + 27 * j, j % 4 === 3 ? 158 : 239, 6);
+      const x = u + (i ? 155 : 10), y = i ? 145 : 262;
+      ctx.fillStyle = '#fff8d0';
+      ctx.fillRect(x, y, 120, 113);
+      ctx.fillStyle = i ? '#578879' : '#38677b';
+      ctx.fillRect(x + 8, y + 8, 104, 97);
+      text(i ? '✓' : '!', x + 60, y + 58, 74, '#fff8d0');
+    }
+  };
 
   // 西梯西侧、东梯东侧分别留出连续实墙，箱、桶避开门窗和梯口。
   const fire = gatewaySign(256, 320, (ctx, w, h, text) => {
@@ -146,7 +272,7 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
   }
 
   // 门洞西侧 1.4m 实墙：艺术团竖幅、舞者剪影与上照灯檐。
-  const poster = gatewaySign(360, 720, (ctx, w, h, text) => {
+  const drawPoster = (ctx, w, h, text) => {
     ctx.fillStyle = '#fff0d7';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#f5bd96';
@@ -177,8 +303,36 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
     text('校园艺术团', 180, 67, 51, '#813144');
     text('·', 180, 565, 50, '#bb724a');
     text('舞蹈排练室', 180, 631, 54, '#813144');
+  };
+  // 竖牌横绘在公示栏下方的图集空位，文字只作校园主题示意。
+  const signs = gatewaySign(1024, 720, (ctx, w, h, text) => {
+    drawPoster(ctx, 360, h, text);
+    ctx.save();
+    ctx.translate(376, 0);
+    drawNotice(ctx, 640, 440, text);
+    ctx.translate(0, 704);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#a32626';
+    ctx.fillRect(0, 0, 248, 640);
+    ctx.strokeStyle = '#f0c473';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(14, 14, 220, 612);
+    Array.from('文明校园').forEach((ch, i) => text(ch, 124, 104 + i * 144, 108, '#ffedb3'));
+    ctx.restore();
   });
-  plaque('DancePoster', poster, -21.9, 1.41, roomWallZ - 0.07, 0.82, 1.60, north, gold);
+  const poster = plaque('DancePoster', signs, -21.9, 1.41, roomWallZ - 0.07, 0.82, 1.60, north, gold);
+  const notice = plaque('LoggiaNotice', signs, 2.97, 1.56, roomWallZ - 0.07, 0.95, 0.71, north, 0xb52b25);
+  const badge = plaque('LoggiaBadge', signs, 3.61, 1.56, roomWallZ - 0.07, 0.244, 0.75, north, 0x8f3929);
+  const badgeUv = badge.geometry.attributes.uv;
+  for (let i = 0; i < badgeUv.count; i++) {
+    badgeUv.setXY(i, (377 + (1 - badgeUv.getY(i)) * 638) / 1024, (17 + badgeUv.getX(i) * 246) / 720);
+  }
+  for (const [mesh, left, w, h] of [[poster, 0, 360, 720], [notice, 376, 640, 440]]) {
+    const uv = mesh.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (left + 1 + uv.getX(i) * (w - 2)) / 1024, 1 - (1 + (1 - uv.getY(i)) * (h - 2)) / 720);
+    }
+  }
   frame(walnut, -21.9, 2.42, roomWallZ - 0.155, 0.75, 0.08, 0.31);
   bulb(0xffe6ab, -21.9, 2.331, roomWallZ - 0.195, 0.63, 0.098, 0.18);
 }

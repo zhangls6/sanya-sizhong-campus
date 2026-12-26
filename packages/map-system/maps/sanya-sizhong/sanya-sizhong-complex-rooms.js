@@ -69,20 +69,20 @@ export function createComplexRoomParts({ white, frame, grille, steel, frosted },
     });
   };
 
-  function facade(side, start, end, axis, base, top, openings, block, depth = c.wallDepth) {
+  function facade(side, start, end, axis, base, top, openings, block, depth = c.wallDepth, wall = white) {
     const center = axis + depth / 2;
     const part = (mat, a, b, low, high, d0 = axis, d1 = axis + depth) => side
       ? box(mat, d0, d1, low, high, a, b)
       : box(mat, a, b, low, high, d0, d1);
-    const solid = (a, b, low, high) => part(white, a, b, low, high);
+    const solid = (a, b, low, high) => part(wall, a, b, low, high);
     const stop = (a, b, d0 = axis, d1 = axis + depth) => {
       if (b <= a || !block) return;
       if (side) block(d0, d1, a, b);
       else block(a, b, d0, d1);
     };
-    const window = ({ a, b, sill, head, count, mat, screened, sliding, fanlight = head - sill > 1.35 }) => {
+    const window = ({ a, b, sill, head, count, mat, screened, sliding, horizontalBars, fanlight = head - sill > 1.35 }) => {
       const rim = 0.065;
-      const trim = (l, r, bottom, cap) => part(sliding ? steel : screened ? grille : frame, l, r, bottom, cap,
+      const trim = (l, r, bottom, cap) => part(sliding || horizontalBars ? steel : screened ? grille : frame, l, r, bottom, cap,
         center - 0.057, center + 0.057);
       trim(a, b, sill, sill + rim);
       trim(a, b, head - rim, head);
@@ -101,7 +101,18 @@ export function createComplexRoomParts({ white, frame, grille, steel, frosted },
         const track = sliding ? center + (i ? 0.018 : -0.018) : center;
         panel(mat, side, track, l, r, sill + rim, fanlight ? divider : head - rim);
       }
-      if (screened) {
+      if (horizontalBars) {
+        // 银色横栅在窗框外侧，竖档与推窗分格对齐，避免隔着玻璃看成两层网。
+        const rows = Math.round((head - sill) / 0.155);
+        for (let i = 0; i <= count * 2; i++) {
+          const u = a + 0.018 + (b - a - 0.036) * i / (count * 2);
+          part(steel, u - 0.018, u + 0.018, sill, head, axis - 0.048, axis + 0.006);
+        }
+        for (let i = 0; i <= rows; i++) {
+          const y = sill + 0.025 + (head - sill - 0.05) * i / rows;
+          part(steel, a, b, y - 0.012, y + 0.012, axis - 0.073, axis - 0.044);
+        }
+      } else if (screened) {
         for (let i = 0; i <= 15; i++) {
           const u = a + 0.04 + (b - a - 0.08) * i / 15;
           part(grille, u - 0.014, u + 0.014, sill, head, axis - 0.034, axis + 0.004);
@@ -188,12 +199,22 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
   function door({ a, b, head, rim, style, label, clearHead, rear },
     { side, axis, center, base, top, depth, part, stop }) {
     const left = a + rim, right = b - rim;
-    const trim = style === 'blue' ? blue : style === 'dance' ? wood : frame;
+    const restroom = base === floorY && style === 'open';
+    const library = base === floorY && style === 'library';
+    const trim = library ? steel : style === 'blue' ? blue : style === 'dance' ? wood : frame;
     part(trim, a, left, base, head - rim);
     part(trim, right, b, base, head - rim);
     part(trim, a, b, head - rim, head);
     stop(a, left);
     stop(right, b);
+    if (restroom) {
+      // 包边仅沿门垛向走廊突出，净洞与后面的隐私折墙原样保留。
+      for (const u of [a, right]) {
+        part(steel, u, u + rim, base, head - rim, axis - 0.052, axis);
+        stop(u, u + rim, axis - 0.052, axis);
+      }
+      part(steel, a, b, head - rim, head, axis - 0.052, axis);
+    }
     if (style === 'classroom') {
       // 横梃下皮即净高。前门向西、后门向东贴垛内开，门叶从墙内皮起算。
       part(frame, left, right, clearHead, clearHead + rim);
@@ -220,7 +241,10 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
       for (const hinge of double ? [left, right] : [left]) {
         const l = hinge === left ? hinge - 0.066 : hinge;
         const r = l + 0.066;
-        if (double) {
+        if (library) {
+          box(mats.loggiaWhite, l, r, bottom, cap, back, tip);
+          box(steel, l, r, bottom - 0.02, bottom, back, tip);
+        } else if (double) {
           box(trim, l, r, bottom, bottom + 0.13, back, tip);
           box(trim, l, r, cap - 0.075, cap, back, tip);
           for (const z of [back, tip - 0.065]) box(trim, l, r, bottom + 0.13, cap - 0.075, z, z + 0.065);
@@ -239,12 +263,21 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
     if (!label) return;
     const middle = (a + b) / 2;
     const w = double ? b - a + 0.28 : 1.10;
-    const h = double ? 0.38 : 0.29;
+    const h = double ? 0.38 : restroom ? 0.34 : 0.29;
     const y = head + 0.27;
-    part(double ? wood : frame, middle - w / 2, middle + w / 2, y - h / 2, y + h / 2, axis - 0.10, axis);
+    part(restroom ? steel : double ? wood : frame, middle - w / 2, middle + w / 2, y - h / 2, y + h / 2, axis - 0.10, axis);
     const sign = gatewaySign(640, 124, (ctx, width, height, text) => {
-      ctx.fillStyle = double ? '#fff8e1' : '#18564e';
+      ctx.fillStyle = restroom ? (side ? '#a03758' : '#1c608b') : double ? '#fff8e1' : '#18564e';
       ctx.fillRect(0, 0, width, height);
+      if (restroom) {
+        ctx.strokeStyle = '#fff3dc';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(9, 7, width - 18, height - 14);
+        text(label, 225, 62, 86, '#fffbed');
+        ctx.fillRect(366, 26, 3, 72);
+        text('WC', 480, 64, 60, '#fffbed');
+        return;
+      }
       text(label, width / 2, height / 2, 85, double ? '#75391c' : '#fffbed');
     }, double ? 0.65 : 0.12);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.048, h - 0.042), sign);
@@ -274,7 +307,7 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
     [rooms.library, [
       win(-9.25, -4.95, 2.03, 4.20, 3),
       entry(-4.5, -2.3, 'library', rooms.library.label, 0.10),
-      win(-1.85, 2.45, 2.03, 4.20, 3),
+      { ...win(-1.85, 2.45, floorY + 0.77, 4.20, 4, mats.libraryGlass), horizontalBars: true },
     ]],
     [rooms.mensRestroom, [
       entry(8.8, 10.2, 'open', rooms.mensRestroom.label),
@@ -305,7 +338,8 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
     const stair = COMPLEX_STAIRS.includes(room);
     const { minX: a, maxX: b } = room;
     const apertures = stair ? stairEntry((a + b) / 2, floorY) : northOpenings.get(room);
-    facade(false, a, b, room.minZ, floorY, underside, apertures, addBlock1F);
+    const finish = a >= c.podium.maxX ? mats.loggiaWhite : white;
+    facade(false, a, b, room.minZ, floorY, underside, apertures, addBlock1F, wallDepth, finish);
     if (stair) continue;
 
     const high = room === rooms.deyu || room === rooms.mensRestroom;
@@ -326,7 +360,7 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
   const { minZ, maxZ, minX, maxX } = annex;
   const highPane = (a, b) => win(a, b, 3.48, 4.27, 2, frosted);
   facade(true, minZ, maxZ, minX, floorY, underside,
-    [entry(-1.60, 0.20, 'open', annex.label, 0.10)], addBlock1F);
+    [entry(-1.60, 0.20, 'open', annex.label, 0.10)], addBlock1F, wallDepth, mats.loggiaWhite);
   facade(true, minZ + wallDepth, maxZ - wallDepth, maxX - wallDepth, floorY, underside,
     [highPane(-1.4, 1.0), highPane(2.4, 4.8), highPane(6.2, 8.6)], addBlock1F);
   for (const z of [minZ, maxZ - wallDepth]) {
@@ -468,6 +502,7 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
     { left: podium.maxX, right: corridor1F.maxX, north: corridor1F.minZ, lightZ: -0.10, fanZ: 0 },
   ];
   const sectionAt = x => sections.find(({ left, right }) => x >= left && x <= right);
+  const spots = [];
   for (const room of row) {
     if (room !== rooms.deyu) {
       box(granite, room.minX - 0.13, room.minX + 0.13, underside - 0.26, underside,
@@ -480,10 +515,13 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
       const { left, right, lightZ } = sectionAt(x);
       // 整根灯槽留在本段，灯端到转角至少 4cm。
       const lightX = THREE.MathUtils.clamp(x, left + 0.96, right - 0.96);
-      lights.push({ position: [lightX, underside - 0.036, lightZ], scale: [1.84, 0.072, 0.18] });
+      if (left === podium.maxX) {
+        spots.push({ position: [lightX, underside - 0.034, lightZ], scale: [1.45, 1, 1.45] });
+      } else {
+        lights.push({ position: [lightX, underside - 0.036, lightZ], scale: [1.84, 0.072, 0.18] });
+      }
     }
   }
-  const spots = [];
   for (let i = 0; i < 13; i++) {
     const x = -37.5 + i * 3.9;
     if (x + 0.14 >= podium.minX && x - 0.14 <= podium.maxX) continue;
