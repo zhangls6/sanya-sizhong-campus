@@ -21,8 +21,49 @@ const __filename = fileURLToPath(import.meta.url);
 const APP_DIR = path.dirname(__filename);
 const REPO_ROOT = path.resolve(APP_DIR, '..', '..');
 const PUBLIC_DIR = path.join(APP_DIR, 'public');
+const INDEX_FILE = path.join(PUBLIC_DIR, 'index.html');
 const PORT = parseInt(process.argv[2] || process.env.PORT || '8123', 10) || 8123;
 const HOST = process.env.HOST || '0.0.0.0';
+
+// 直接读取提交号，避免服务账号与仓库属主不同时触发 Git 的 safe.directory 检查。
+function resolveAssetBuildId() {
+  const gitDir = path.join(REPO_ROOT, '.git');
+  try {
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    let hash = head;
+    if (head.startsWith('ref:')) {
+      const refPath = head.slice(4).trim();
+      if (!refPath.startsWith('refs/') || refPath.includes('..') || refPath.includes('\\')) {
+        throw new Error('无效的 Git 引用路径');
+      }
+      try {
+        hash = fs.readFileSync(path.join(gitDir, refPath), 'utf8').trim();
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+        const packed = fs.readFileSync(path.join(gitDir, 'packed-refs'), 'utf8');
+        for (const line of packed.split(/\r?\n/)) {
+          const [oid, ref] = line.split(/\s+/);
+          if (ref === refPath) {
+            hash = oid;
+            break;
+          }
+        }
+      }
+    }
+    if (/^[a-f0-9]{40}$/i.test(hash)) {
+      const id = hash.slice(0, 8).toLowerCase();
+      if (/^[a-f0-9]{7,12}$/.test(id)) return id;
+    }
+  } catch {
+    // 无 Git 元数据或无读取权限时，使用部署指定的版本或本次启动时间。
+  }
+  const id = (process.env.ASSET_BUILD_ID || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 32);
+  return id && id !== '.' && id !== '..' ? id : Date.now().toString(36);
+}
+
+const ASSET_BUILD_ID = resolveAssetBuildId();
+const ASSET_PREFIX = '/v/' + ASSET_BUILD_ID;
+const VERSIONED_ASSET_RE = /^\/v\/[A-Za-z0-9._-]{1,32}(\/.*)$/;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -116,6 +157,7 @@ const MAX_GZIP_CACHE_BYTES = 32 * 1024 * 1024;
 const staticGzipCache = new Map();
 const staticCacheInFlight = new Map();
 let staticGzipCacheBytes = 0;
+let indexCache = null;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(os.tmpdir(), 'sanya-sizhong-campus-data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const SKIN_FILE = path.join(DATA_DIR, 'skins.json');
@@ -447,6 +489,39 @@ async function getStaticCacheEntry(filePath, stat) {
   }
 }
 
+async function buildIndexCacheEntry() {
+  const template = await fsp.readFile(INDEX_FILE, 'utf8');
+  const importMapTag = /<script\s+type=["']importmap["']\s*>([\s\S]*?)<\/script>/i;
+  const match = template.match(importMapTag);
+  if (!match) throw new Error('首页缺少 importmap');
+  const importMap = JSON.parse(match[1]);
+  // 相对路径引入的 Three.js 仍指向同一份 vendor，业务模块则按构建版本加载。
+  importMap.imports[`${ASSET_PREFIX}/vendor/`] = '/vendor/';
+  importMap.imports['/packages/'] = `${ASSET_PREFIX}/packages/`;
+  const html = template
+    .replace('href="/packages/community-system/client/theme.css"', `href="${ASSET_PREFIX}/packages/community-system/client/theme.css"`)
+    .replace('src="/main.js"', `src="${ASSET_PREFIX}/main.js"`)
+    .replace(importMapTag, () => `<script type="importmap">${JSON.stringify(importMap)}</script>`);
+  const raw = Buffer.from(html, 'utf8');
+  return {
+    raw,
+    etag: `W/"${crypto.createHash('sha256').update(raw).digest('hex')}"`,
+    gzip: await gzipAsync(raw, { level: 6 }),
+  };
+}
+
+// 预热和并发访问共享改写后的首页，不能复用磁盘原文的 ETag 或压缩数据。
+function getIndexCacheEntry(stat) {
+  const signature = `${stat.size}:${stat.mtimeMs}:${ASSET_BUILD_ID}`;
+  if (indexCache?.signature === signature) return indexCache.promise;
+  const promise = buildIndexCacheEntry().catch((err) => {
+    if (indexCache?.promise === promise) indexCache = null;
+    throw err;
+  });
+  indexCache = { signature, promise };
+  return promise;
+}
+
 async function prewarmStaticGzipCache() {
   const roots = [PUBLIC_DIR, path.join(REPO_ROOT, 'packages'), path.join(REPO_ROOT, 'vendor'), path.join(REPO_ROOT, 'docs')];
   const files = (await Promise.all(roots.map(listCompressibleStaticFiles))).flat();
@@ -456,7 +531,8 @@ async function prewarmStaticGzipCache() {
       const filePath = files[cursor++];
       try {
         const stat = await fsp.stat(filePath);
-        await getStaticCacheEntry(filePath, stat);
+        if (filePath === INDEX_FILE) await getIndexCacheEntry(stat);
+        else await getStaticCacheEntry(filePath, stat);
       } catch {}
     }
   });
@@ -509,7 +585,7 @@ function discoverDropInMaps() {
         author: String(m.author || 'Community'),
         version: String(m.version || '1.0.0'),
         exportName: String(m.exportName || 'buildWorld'),
-        moduleUrl: '/' + normRel,
+        moduleUrl: `${ASSET_PREFIX}/${normRel}`,
       });
     } catch {}
   }
@@ -884,6 +960,7 @@ const server = http.createServer(async (req, res) => {
       suite: 'campus-open-suite',
       campus: 'sanya-sizhong',
       version: '1.2.0',
+      buildId: ASSET_BUILD_ID,
       multiplayer: true,
       online: wsClients.size,
       uptimeSec: Math.round(process.uptime()),
@@ -1040,15 +1117,17 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/vc/props' || p === '/api/vc/room-templates') return sendJson(res, { ok: true, items: [], templates: [] });
   if (p.startsWith('/api/')) return sendJson(res, { ok: true, items: [] });
 
+  const assetPath = VERSIONED_ASSET_RE.exec(p)?.[1] ?? p;
+  const isIndex = p === '/' || p === '/index.html';
   let filePath = null;
-  if (p === '/' || p === '/index.html') {
+  if (isIndex) {
     // 首次访问主页即签发 HttpOnly 会话 Cookie，确保后续并发的 /api/me 与 /__online WebSocket 共享同一玩家身份
     getOrCreateSessionUser(req, res);
-    filePath = path.join(PUBLIC_DIR, 'index.html');
-  } else if (p.startsWith('/packages/') || p.startsWith('/vendor/') || p.startsWith('/docs/')) {
-    filePath = safeResolve(REPO_ROOT, p);
+    filePath = INDEX_FILE;
+  } else if (assetPath.startsWith('/packages/') || assetPath.startsWith('/vendor/') || assetPath.startsWith('/docs/')) {
+    filePath = safeResolve(REPO_ROOT, assetPath);
   } else {
-    filePath = safeResolve(PUBLIC_DIR, p);
+    filePath = safeResolve(PUBLIC_DIR, assetPath);
   }
 
   let stat = null;
@@ -1062,11 +1141,19 @@ const server = http.createServer(async (req, res) => {
   }
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME[ext] || 'application/octet-stream';
-  const cacheControl = p.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache';
+  const cacheControl = assetPath.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache';
   const compressible = GZIP_EXTS.has(ext);
   const wantsGzip = compressible && acceptsGzip(req.headers['accept-encoding']);
   let cacheEntry = null;
-  if (compressible) {
+  if (isIndex) {
+    try {
+      cacheEntry = await getIndexCacheEntry(stat);
+    } catch (err) {
+      console.error('生成版本化首页失败：', err.message);
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end('Internal Server Error');
+    }
+  } else if (compressible) {
     try { cacheEntry = await getStaticCacheEntry(filePath, stat); } catch {}
   }
   const etag = cacheEntry?.etag || `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
@@ -1082,13 +1169,14 @@ const server = http.createServer(async (req, res) => {
     res.end();
     return;
   }
-  if (wantsGzip && cacheEntry) {
+  const body = wantsGzip ? cacheEntry?.gzip : cacheEntry?.raw;
+  if (body) {
     res.writeHead(200, {
       ...headers,
-      'Content-Encoding': 'gzip',
-      'Content-Length': cacheEntry.gzip.length,
+      ...(wantsGzip ? { 'Content-Encoding': 'gzip' } : {}),
+      'Content-Length': body.length,
     });
-    res.end(method === 'HEAD' ? undefined : cacheEntry.gzip);
+    res.end(method === 'HEAD' ? undefined : body);
     return;
   }
   res.writeHead(200, { ...headers, 'Content-Length': stat.size });
