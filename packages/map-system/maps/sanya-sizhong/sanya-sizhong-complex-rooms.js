@@ -2,6 +2,38 @@ import * as THREE from '../../../../vendor/three/build/three.module.js';
 import { SANYA_COMPLEX as c, COMPLEX_STAIRS } from './sanya-sizhong-complex.js';
 import { addInstancedBatch } from './sanya-sizhong-surroundings.js';
 
+// 三段廊道分别均分灯扇间距，避开收口梁；吊杆、棕边灯盘、四片扇叶共三批实例。
+function buildCorridorFans(group, sections, ceiling, { wood, lamp }) {
+  const fans = [], blades = [];
+  for (const { left, right, fanZ } of sections) {
+    const count = Math.max(1, Math.round((right - left) / 4.5));
+    for (let i = 0; i < count; i++) {
+      const position = [left + (i + 0.5) * (right - left) / count, ceiling, fanZ];
+      fans.push({ position });
+      for (let k = 0; k < 4; k++) {
+        blades.push({ position, rotation: [0, Math.PI / 8 + k * Math.PI / 2, 0] });
+      }
+    }
+  }
+  // 以板底为原点，一条旋转剖面从白灯罩外沿向上收成短吊杆和顶托。
+  const profile = [
+    [0.19, -0.32], [0.22, -0.32], [0.22, -0.28], [0.09, -0.28],
+    [0.09, -0.21], [0.018, -0.18], [0.018, -0.06], [0.07, -0.04], [0.07, 0],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const shade = new THREE.CylinderGeometry(0.19, 0.17, 0.06, 24).translate(0, -0.35, 0);
+  const outline = new THREE.Shape();
+  outline.moveTo(0.12, -0.035);
+  outline.lineTo(0.44, -0.065);
+  outline.quadraticCurveTo(0.53, -0.06, 0.48, 0.055);
+  outline.lineTo(0.12, 0.035);
+  outline.closePath();
+  const blade = new THREE.ExtrudeGeometry(outline, { depth: 0.025, bevelEnabled: false, curveSegments: 4 })
+    .rotateX(-Math.PI / 2).translate(0, -0.28, 0);
+  addInstancedBatch(group, 'Complex_CorridorFanMounts2F', new THREE.LatheGeometry(profile, 24), wood, fans);
+  addInstancedBatch(group, 'Complex_CorridorFanLights2F', shade, lamp, fans);
+  addInstancedBatch(group, 'Complex_CorridorFanBlades2F', blade, wood, blades);
+}
+
 // 沿墙坐标 u：南北墙为 X、东西墙为 Z。每个洞口只参与一次分段和碰撞登记。
 export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBlock2F }, gatewaySign) {
   const { floorY, ceiling1FY: y2, ceiling2FY: y3, wallDepth, slabDepth, rooms, womensRestroom: annex } = c;
@@ -293,22 +325,36 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
     }
   }
 
-  // 横梁沿房界布置，灯槽避开横梁；北廊筒灯只挂在 3F 板底。
+  // 房间分界与舞台两端并不重合；横梁、每盏灯各自按所在廊段取北界与中线。
+  const { podium, corridor1F } = c;
+  const sections = [
+    { left: corridor1F.minX, right: podium.minX, north: corridor1F.minZ, lightZ: -0.10, fanZ: 0 },
+    { left: podium.minX, right: podium.maxX, north: podium.backWallZ, lightZ: 0.92, fanZ: 1.05 },
+    { left: podium.maxX, right: corridor1F.maxX, north: corridor1F.minZ, lightZ: -0.10, fanZ: 0 },
+  ];
+  const sectionAt = x => sections.find(({ left, right }) => x >= left && x <= right);
   for (const room of row) {
     if (room !== rooms.deyu) {
       box(granite, room.minX - 0.13, room.minX + 0.13, underside - 0.26, underside,
-        c.corridor1F.minZ, c.corridor1F.maxZ);
+        sectionAt(room.minX).north, corridor1F.maxZ);
     }
     const pitch = (room.maxX - room.minX) / 2;
     for (const x of [room.minX + pitch / 2, room.maxX - pitch / 2]) {
-      lights.push({ position: [x, underside - 0.036, -0.10], scale: [1.84, 0.072, 0.18] });
+      const { left, right, lightZ } = sectionAt(x);
+      // 整根灯槽留在本段，灯端到转角至少 4cm。
+      const lightX = THREE.MathUtils.clamp(x, left + 0.96, right - 0.96);
+      lights.push({ position: [lightX, underside - 0.036, lightZ], scale: [1.84, 0.072, 0.18] });
     }
   }
-  const spots = Array.from({ length: 13 }, (_, i) => ({
-    position: [-37.5 + i * 3.9, y3 - slabDepth - 0.034, -3.76],
-  }));
+  const spots = [];
+  for (let i = 0; i < 13; i++) {
+    const x = -37.5 + i * 3.9;
+    if (x + 0.14 >= podium.minX && x - 0.14 <= podium.maxX) continue;
+    spots.push({ position: [x, y3 - slabDepth - 0.034, -3.76] });
+  }
   addInstancedBatch(group, 'Complex_LoggiaDownlights', new THREE.CylinderGeometry(0.14, 0.12, 0.068, 20),
     lamp, spots);
+  buildCorridorFans(group, sections, y3 - slabDepth, mats);
   const unit = new THREE.BoxGeometry();
   addInstancedBatch(interior1F, 'Complex_CeilingLights1F', unit, lamp, lights);
   for (const [mat, items] of boxes) {

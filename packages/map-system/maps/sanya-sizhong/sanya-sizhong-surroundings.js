@@ -27,7 +27,7 @@ import { PLAN } from './sanya-sizhong-plan.js';
 import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
 import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormitory.js';
 import { getSanyaTeachingGroundY } from './sanya-sizhong-teaching.js';
-import { getSanyaComplexGroundY } from './sanya-sizhong-complex.js';
+import { SANYA_COMPLEX, getSanyaComplexGroundY, getSanyaPodiumGroundY } from './sanya-sizhong-complex.js';
 
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
@@ -75,11 +75,7 @@ export const COMPLEX_GATEWAY_SPEC = Object.freeze({
 
 // 台体、踏步、碰撞和脚下高度共用世界坐标；stepRun 是整段楼梯的水平长度。
 export const PODIUM_AND_FLAG_SPEC = Object.freeze({
-  podium: Object.freeze({
-    cx: -19.5, cz: -10.3, baseY: 0.10, deckH: 1.05, deckY: 1.15,
-    halfW: 9.0, halfD: 3.4, steps: 5, stepRun: 2.10,
-    stepMinZ: -13.0, stepMaxZ: -10.2,
-  }),
+  podium: SANYA_COMPLEX.podium,
   flagstand: Object.freeze({
     cx: -3.8, cz: -12.0, baseY: 0.10, deckH: 0.64, deckY: 0.74,
     halfW: 2.0, halfD: 1.6, steps: 3, stepRun: 1.05, stairHalfWidth: 0.80,
@@ -113,14 +109,12 @@ function gatewayGroundY(x, z) {
 }
 
 function podiumAndFlagGroundY(wx, wz, walkY) {
-  const { podium: p, flagstand: f } = PODIUM_AND_FLAG_SPEC;
-  // 对称楼梯按距台沿的距离插值；容差只消除十进制边界相减的浮点误差。
+  const { flagstand: f } = PODIUM_AND_FLAG_SPEC;
+  // 舞台、室内三级与室外五级全部使用综合楼的同一套连续踏步采样。
+  const podiumY = getSanyaPodiumGroundY(wx, wz);
+  if (podiumY !== null) return podiumY;
+  // 升旗台保留原有四向台阶；容差只消除十进制边界相减的浮点误差。
   const eps = 1e-9;
-  const px = Math.abs(wx - p.cx) - p.halfW;
-  if (px <= eps && Math.abs(wz - p.cz) <= p.halfD + eps) return p.deckY;
-  if (px > 0 && px <= p.stepRun + eps && wz >= p.stepMinZ && wz <= p.stepMaxZ) {
-    return THREE.MathUtils.lerp(walkY, p.deckY, Math.max(0, 1 - px / p.stepRun));
-  }
 
   const dx = Math.abs(wx - f.cx);
   const dz = Math.abs(wz - f.cz);

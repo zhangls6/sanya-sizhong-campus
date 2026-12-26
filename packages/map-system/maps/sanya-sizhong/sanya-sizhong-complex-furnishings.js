@@ -87,6 +87,8 @@ export function buildComplexFirstFloorFurnishings(interior1F, { addBlock1F, gate
 
 // 原木条长椅朝 +Z，分开的座板和靠背共用深灰钢架。
 function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySign }) {
+  // 陈设统一贴房间北墙。最靠北的垃圾桶前缘为 Z=1.52，距舞台背墙净宽 1.67m。
+  const roomWallZ = c.corridor1F.maxZ;
   const slat = batch('LoggiaBenchSlats');
   for (const x of [-34.53, -31.47, 4.47]) {
     const z = -5.90, width = 2.54;
@@ -132,15 +134,15 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
     }
   });
   for (const x of [-26.69, 2.40]) {
-    box(0xc5362c, x, 1.26, 1.875, 0.60, 0.80, 0.19);
-    face('Hydrant', fire, x, 1.26, 1.753, 0.54, 0.73, north);
-    frame(steel, x - 0.219, 1.26, 1.722, 0.028, 0.125, 0.06);
-    block(x, 1.835, 0.6, 0.29);
+    box(0xc5362c, x, 1.26, roomWallZ - 0.125, 0.60, 0.80, 0.19);
+    face('Hydrant', fire, x, 1.26, roomWallZ - 0.247, 0.54, 0.73, north);
+    frame(steel, x - 0.219, 1.26, roomWallZ - 0.278, 0.028, 0.125, 0.06);
+    block(x, roomWallZ - 0.165, 0.6, 0.29);
     const bx = x + 0.715;
-    box(iron, bx, 0.365, 1.76, 0.64, 0.73, 0.40);
-    frame(steel, bx, 0.755, 1.76, 0.68, 0.05, 0.44);
-    face('SortingBins', waste, bx, 0.385, 1.535, 0.60, 0.60, north);
-    block(bx, 1.75, 0.68, 0.46);
+    box(iron, bx, 0.365, roomWallZ - 0.24, 0.64, 0.73, 0.40);
+    frame(steel, bx, 0.755, roomWallZ - 0.24, 0.68, 0.05, 0.44);
+    face('SortingBins', waste, bx, 0.385, roomWallZ - 0.465, 0.60, 0.60, north);
+    block(bx, roomWallZ - 0.25, 0.68, 0.46);
   }
 
   // 门洞西侧 1.2m 实墙：艺术团竖幅、舞者剪影与上照灯檐。
@@ -176,9 +178,9 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
     text('·', 180, 565, 50, '#bb724a');
     text('舞蹈排练室', 180, 631, 54, '#813144');
   });
-  plaque('DancePoster', poster, -20.6, 1.41, 1.93, 0.82, 1.60, north, gold);
-  frame(walnut, -20.6, 2.42, 1.845, 0.75, 0.08, 0.31);
-  bulb(0xffe6ab, -20.6, 2.331, 1.805, 0.63, 0.098, 0.18);
+  plaque('DancePoster', poster, -20.6, 1.41, roomWallZ - 0.07, 0.82, 1.60, north, gold);
+  frame(walnut, -20.6, 2.42, roomWallZ - 0.155, 0.75, 0.08, 0.31);
+  bulb(0xffe6ab, -20.6, 2.331, roomWallZ - 0.195, 0.63, 0.098, 0.18);
 }
 
 // 镜面用哑光渐变模拟高窗散射，不使用环境贴图。

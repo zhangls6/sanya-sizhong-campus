@@ -4,6 +4,9 @@
  * 纯零依赖 JS 模块（不导入 Three.js），供 3D 场景、自动化门禁（logic_gate.mjs）与进度总表共享。
  */
 
+// 北沿到背墙南皮的完整占地，供综合楼凹槽、台面与空间台账共用。
+export const PODIUM_FOOTPRINT = Object.freeze({ minX: -28.5, maxX: -10.5, minZ: -9.10, maxZ: -0.15 });
+
 export const PLAN = {
   meta: {
     mapId: 'sanya-sizhong',
@@ -27,7 +30,7 @@ export const PLAN = {
     { id: 'west_teaching',   name: '教学楼',         minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: 17.0, height: 22.8 },
     { id: 'south_dorm',      name: '宿舍楼',         minX: -47.4, maxX:   8.4, minZ:  32.4, maxZ: 46.6, height: 23.2 },
     { id: 'sw_annex',        name: '小门西侧附楼',   minX: -72.8, maxX: -55.2, minZ:  34.2, maxZ: 49.8, height: 16.5 },
-    { id: 'grand_podium',    name: '操场主席台',     minX: -28.5, maxX: -10.5, minZ: -14.0, maxZ: -6.8, height: 10.6 },
+    { id: 'grand_podium',    name: '操场主席台',     ...PODIUM_FOOTPRINT, height: 8.35 },
     { id: 'se_offcampus',    name: '东南校外建筑',   minX:  17.0, maxX:  57.5, minZ: -13.5, maxZ: 36.5, height: 28.0 },
   ],
 

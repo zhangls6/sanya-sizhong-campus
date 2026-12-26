@@ -1,14 +1,26 @@
 import { floorYs } from './sanya-sizhong-teaching.js';
+import { PODIUM_FOOTPRINT as footprint } from './sanya-sizhong-plan.js';
 
 const minX = -39.5, maxX = 12.0, minZ = -6.8, maxZ = 13.2;
 const corridorMaxX = 11.8, northCorridorZ = -2.2, southCorridorZ = 2.0;
+const groundY = 0.10, deckY = 1.15, backWallFrontZ = -0.65;
+// 台面止于墙前，墙下另做台基。室外五级在台体外，室内三级在台体内。
+const podium = Object.freeze({
+  ...footprint,
+  cx: (footprint.minX + footprint.maxX) / 2, halfW: (footprint.maxX - footprint.minX) / 2,
+  cz: (footprint.minZ + backWallFrontZ) / 2, halfD: (backWallFrontZ - footprint.minZ) / 2,
+  backWallFrontZ, backWallZ: footprint.maxZ,
+  baseY: groundY, deckY, deckH: deckY - groundY,
+  steps: 5, stepRun: 2.10, stepMinZ: -8.95, stepMaxZ: -7.25,
+});
+const podiumIndoorSteps = Object.freeze({ steps: 3, stepRun: 0.96, stepMinZ: -5.40, stepMaxZ: -1.20 });
 
 /** 综合楼的平面、楼层、梯井与室外台阶供几何、碰撞和地面采样共用。 */
 export const SANYA_COMPLEX = Object.freeze({
   minX, maxX, minZ, maxZ,
   floorYs,
   floorY: floorYs[0],
-  groundY: 0.10,
+  groundY, podium, podiumIndoorSteps,
   clearH: floorYs[1] - floorYs[0],
   ceiling1FY: floorYs[1],
   ceiling2FY: floorYs[2],
@@ -71,6 +83,9 @@ function nearestSurface(y, progress) {
 
 export function complexFloorAt(x, z, y) {
   const c = SANYA_COMPLEX;
+  if (contains(podium, x, z) && z < podium.backWallZ && y < c.ceiling2FY - 0.02) {
+    return z <= podium.backWallFrontZ && y >= podium.deckY - 0.02 && y < c.ceiling1FY - 0.02 ? 0 : -1;
+  }
   if (!Number.isFinite(y) || y < c.floorY - 0.38 || y > c.stairTopY) return -1;
   if (!contains(c, x, z) && !contains(c.womensRestroom, x, z)) return -1;
   if (COMPLEX_STAIRS.some((stair) => contains(stair, x, z))) return nearestSurfaceIndex(y);
@@ -83,14 +98,29 @@ export function complexFloorAt(x, z, y) {
   return 0;
 }
 
-function eastStepHeight(z) {
-  const { groundY, floorY, eastNorthSteps: { outerZ, innerZ, steps } } = SANYA_COMPLEX;
-  const run = (innerZ - outerZ) / steps;
-  const distance = z - outerZ;
+function stepHeight(distance, length, steps, bottom, top) {
+  const run = length / steps;
   const step = Math.min(steps - 1, Math.floor(distance / run));
   // 踏面保持定高，只在每级前缘做连续过渡。
   const blend = Math.min(1, (distance - step * run) / (0.2 * run));
-  return groundY + (floorY - groundY) * (step + blend) / steps;
+  return bottom + (top - bottom) * (step + blend) / steps;
+}
+
+/** 两端均从低处向高处量距，三级梯由台内向翼部上升，五级梯由操场向台内上升。 */
+export function getSanyaPodiumGroundY(x, z) {
+  const p = podium, s = podiumIndoorSteps;
+  if (z < p.minZ || z > p.backWallFrontZ) return null;
+  const inset = p.halfW - Math.abs(x - p.cx);
+  if (inset >= 0) {
+    if (z >= s.stepMinZ && z <= s.stepMaxZ && inset < s.stepRun) {
+      return stepHeight(s.stepRun - inset, s.stepRun, s.steps, p.deckY, SANYA_COMPLEX.floorY);
+    }
+    return p.deckY;
+  }
+  if (z >= p.stepMinZ && z <= p.stepMaxZ && inset >= -p.stepRun - 1e-9) {
+    return stepHeight(Math.max(0, p.stepRun + inset), p.stepRun, p.steps, p.baseY, p.deckY);
+  }
+  return null;
 }
 
 /** 综合楼承重面以外返回 null，由穿楼门厅、主席台与室外地坪各自采样。 */
@@ -110,7 +140,10 @@ export function getSanyaComplexGroundY(wx, wz, refY = SANYA_COMPLEX.floorY) {
   }
 
   const { minX, maxX, outerZ, innerZ } = c.eastNorthSteps;
-  if (wx >= minX && wx <= maxX && wz >= outerZ && wz <= innerZ) return eastStepHeight(wz);
+  if (wx >= minX && wx <= maxX && wz >= outerZ && wz <= innerZ) {
+    return stepHeight(wz - outerZ, innerZ - outerZ, c.eastNorthSteps.steps, groundY, c.floorY);
+  }
+  if (contains(podium, wx, wz) && wz < podium.backWallZ) return getSanyaPodiumGroundY(wx, wz);
   if (y >= 3.5 && y < 6.85 && contains(c.corridor2F, wx, wz)) return c.ceiling1FY;
   if (y >= 0.9 && (contains(c, wx, wz) || contains(c.womensRestroom, wx, wz))) return c.floorY;
   return null;
