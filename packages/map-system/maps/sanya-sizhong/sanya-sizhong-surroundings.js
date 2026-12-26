@@ -27,6 +27,7 @@ import { PLAN } from './sanya-sizhong-plan.js';
 import { SITE_PLAN as SANYA_SIZHONG_SITE_PLAN } from './sanya-sizhong-site-plan.js';
 import { SANYA_DORMITORY, getSanyaDormitoryGroundY } from './sanya-sizhong-dormitory.js';
 import { getSanyaTeachingGroundY } from './sanya-sizhong-teaching.js';
+import { getSanyaComplexGroundY } from './sanya-sizhong-complex.js';
 
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
@@ -774,7 +775,11 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     // 教学楼两处折返梯、首层及室外台阶共用高度采样。
     const teachingY = getSanyaTeachingGroundY(wx, wz, refY);
     if (Number.isFinite(teachingY)) return teachingY;
+    const complexY = getSanyaComplexGroundY(wx, wz, refY);
     const gatewayY = gatewayGroundY(wx, wz);
+    // 两个建筑仅共用西端边线，门厅在这条边上继续使用原有台阶高度。
+    const gatewayOwnsSeam = wx === COMPLEX_GATEWAY_SPEC.eastX && gatewayY !== null;
+    if (!gatewayOwnsSeam && Number.isFinite(complexY)) return complexY;
     if (gatewayY !== null) return gatewayY;
     const podiumY = podiumAndFlagGroundY(wx, wz, walkY);
     if (podiumY !== null) return podiumY;

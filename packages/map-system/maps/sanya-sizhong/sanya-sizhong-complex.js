@@ -1,0 +1,117 @@
+import { floorYs } from './sanya-sizhong-teaching.js';
+
+const minX = -39.5, maxX = 12.0, minZ = -6.8, maxZ = 13.2;
+const corridorMaxX = 11.8, northCorridorZ = -2.2, southCorridorZ = 2.0;
+
+/** 综合楼的平面、楼层、梯井与室外台阶供几何、碰撞和地面采样共用。 */
+export const SANYA_COMPLEX = Object.freeze({
+  minX, maxX, minZ, maxZ,
+  floorYs,
+  floorY: floorYs[0],
+  groundY: 0.10,
+  clearH: floorYs[1] - floorYs[0],
+  ceiling1FY: floorYs[1],
+  ceiling2FY: floorYs[2],
+  stairSteps: 11,
+  stairTopY: floorYs[4],
+  slabDepth: 0.22,
+  wallDepth: 0.18,
+  gatewayColumn: Object.freeze({ minX: -39.96, maxX: -39.40, minZ: -2.63, maxZ: -2.07 }),
+  northLoggia: Object.freeze({ minX, maxX: corridorMaxX, minZ, maxZ: northCorridorZ }),
+  corridor1F: Object.freeze({ minX, maxX: corridorMaxX, minZ: northCorridorZ, maxZ: southCorridorZ }),
+  corridor2F: Object.freeze({ minX, maxX: corridorMaxX, minZ: northCorridorZ, maxZ: 2.2 }),
+  // 由西向东：穿楼门厅党建墙在 -X 侧，国旗台东侧在 +X 侧。
+  rooms: Object.freeze({
+    deyu: Object.freeze({ minX: -39.4, maxX: -33.2, minZ: southCorridorZ, maxZ: 13.0, label: '德育室' }),
+    peOffice: Object.freeze({ minX: -33.2, maxX: -26.4, minZ: southCorridorZ, maxZ: 13.0, label: '体育办公室' }),
+    westStair: Object.freeze({
+      minX: -26.4, maxX: -21.2, minZ: southCorridorZ, maxZ: 13.0,
+      entryZ: 2.8, upperZ: 9.2, landingMaxZ: 12.6,
+      westRunX: Object.freeze([-26.0, -23.9]), eastRunX: Object.freeze([-23.7, -21.6]),
+    }),
+    dance: Object.freeze({ minX: -21.2, maxX: -12.4, minZ: southCorridorZ, maxZ: 13.0, label: '舞蹈室' }),
+    library: Object.freeze({ minX: -12.4, maxX: -2.4, minZ: southCorridorZ, maxZ: 13.0, label: '图书馆' }),
+    eastStair: Object.freeze({
+      minX: -2.4, maxX: 2.8, minZ: southCorridorZ, maxZ: 13.0,
+      entryZ: 2.8, upperZ: 9.2, landingMaxZ: 12.6,
+      westRunX: Object.freeze([-2.0, 0.1]), eastRunX: Object.freeze([0.3, 2.4]),
+    }),
+    mensRestroom: Object.freeze({ minX: 2.8, maxX: corridorMaxX, minZ: southCorridorZ, maxZ: 13.0, label: '男厕' }),
+  }),
+  womensRestroom: Object.freeze({ minX: corridorMaxX, maxX: 14.5, minZ: northCorridorZ, maxZ: 2.8, label: '女厕' }),
+  eastNorthSteps: Object.freeze({ minX: 7.0, maxX: 11.6, innerZ: minZ, outerZ: -9.5, steps: 9 }),
+});
+
+export const COMPLEX_STAIRS = Object.freeze([SANYA_COMPLEX.rooms.westStair, SANYA_COMPLEX.rooms.eastStair]);
+
+function contains(rect, x, z) {
+  return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
+}
+
+// 五层为梯顶，六层标高只供上方封板使用。
+function nearestSurfaceIndex(y, progress) {
+  const count = floorYs.length - (progress === undefined ? 1 : 2);
+  let best = 0;
+  let distance = Infinity;
+  for (let i = 0; i < count; i++) {
+    const surface = progress === undefined ? floorYs[i] : floorYs[i] + SANYA_COMPLEX.clearH * progress;
+    const delta = Math.abs(y - surface);
+    if (delta < distance) {
+      best = i;
+      distance = delta;
+    }
+  }
+  return best;
+}
+
+function nearestSurface(y, progress) {
+  const base = floorYs[nearestSurfaceIndex(y, progress)];
+  return progress === undefined ? base : base + SANYA_COMPLEX.clearH * progress;
+}
+
+export function complexFloorAt(x, z, y) {
+  const c = SANYA_COMPLEX;
+  if (!Number.isFinite(y) || y < c.floorY - 0.38 || y > c.stairTopY) return -1;
+  if (!contains(c, x, z) && !contains(c.womensRestroom, x, z)) return -1;
+  if (COMPLEX_STAIRS.some((stair) => contains(stair, x, z))) return nearestSurfaceIndex(y);
+  // 楼板边缘留 2cm 高度余量，避免走到楼面时受浮点误差影响。
+  for (let i = floorYs.length - 1; i > 0; i--) {
+    if (y < floorYs[i] - 0.02) continue;
+    if (i === 1) return contains(c.corridor2F, x, z) ? i : -1;
+    return contains(c, x, z) ? i : -1;
+  }
+  return 0;
+}
+
+function eastStepHeight(z) {
+  const { groundY, floorY, eastNorthSteps: { outerZ, innerZ, steps } } = SANYA_COMPLEX;
+  const run = (innerZ - outerZ) / steps;
+  const distance = z - outerZ;
+  const step = Math.min(steps - 1, Math.floor(distance / run));
+  // 踏面保持定高，只在每级前缘做连续过渡。
+  const blend = Math.min(1, (distance - step * run) / (0.2 * run));
+  return groundY + (floorY - groundY) * (step + blend) / steps;
+}
+
+/** 综合楼承重面以外返回 null，由穿楼门厅、主席台与室外地坪各自采样。 */
+export function getSanyaComplexGroundY(wx, wz, refY = SANYA_COMPLEX.floorY) {
+  const c = SANYA_COMPLEX;
+  const y = Number.isFinite(refY) ? refY : c.floorY;
+  for (const stair of COMPLEX_STAIRS) {
+    if (!contains(stair, wx, wz) || wz > stair.landingMaxZ) continue;
+    const { entryZ, upperZ, westRunX, eastRunX } = stair;
+    if (wz <= entryZ) return nearestSurface(y);
+    if (wz >= upperZ) return nearestSurface(y, 0.5);
+    // 北侧进楼，先走西跑向南上升，经过半平台再沿东跑向北抵达下一层。
+    const progress = (wz - entryZ) / (upperZ - entryZ) * 0.5;
+    if (wx >= westRunX[0] && wx <= westRunX[1]) return nearestSurface(y, progress);
+    if (wx >= eastRunX[0] && wx <= eastRunX[1]) return nearestSurface(y, 1 - progress);
+    return nearestSurface(y);
+  }
+
+  const { minX, maxX, outerZ, innerZ } = c.eastNorthSteps;
+  if (wx >= minX && wx <= maxX && wz >= outerZ && wz <= innerZ) return eastStepHeight(wz);
+  if (y >= 3.5 && y < 6.85 && contains(c.corridor2F, wx, wz)) return c.ceiling1FY;
+  if (y >= 0.9 && (contains(c, wx, wz) || contains(c.womensRestroom, wx, wz))) return c.floorY;
+  return null;
+}
