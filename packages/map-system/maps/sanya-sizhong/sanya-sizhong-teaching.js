@@ -1,4 +1,4 @@
-/** 两翼首二层、综合楼连廊与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
+/** 两翼前三层、二层综合楼连廊与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
 export const floorYs = Object.freeze([1.65, 5.00, 8.35, 11.70, 15.05, 18.40]);
 export const SANYA_TEACHING = Object.freeze({
   minX: -69.5,
@@ -75,7 +75,8 @@ export function teachingFloorAt(x, z, y) {
   }
   const inWing = contains(t.eastWing, x, z) || contains(t.northWing, x, z);
   if (y < floorYs[1] - 0.35) return inWing ? 0 : -1;
-  return y <= floorYs[2] + 0.42 && (inWing || contains(t.complexBridge2F, x, z)) ? 1 : -1;
+  if (y < floorYs[2] - 0.35) return inWing || contains(t.complexBridge2F, x, z) ? 1 : -1;
+  return y <= floorYs[3] + 0.42 && inWing ? 2 : -1;
 }
 
 function steppedHeight(x, innerX, outerX, steps) {
@@ -130,8 +131,10 @@ export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
     if (wz >= southRunZ[0] && wz <= southRunZ[1]) return nearestSurface(y, 0.5 + (wx - upperX) / (2 * run));
     return nearestSurface(y);
   }
-  if (y >= 3.5 && y <= floorYs[2] + 0.42 &&
-    (contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz) || contains(t.complexBridge2F, wx, wz))) {
+  // 先从梯段进入整层平台，再切换到对应的楼板；连廊只承接二楼。
+  const inWing = contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz);
+  if (y >= 6.85 && y <= floorYs[3] + 0.42 && inWing) return floorYs[2];
+  if (y >= 3.5 && y < 6.85 && (inWing || contains(t.complexBridge2F, wx, wz))) {
     return floorYs[1];
   }
   const northEast = t.northEastGrandSteps;
@@ -155,6 +158,6 @@ export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
   const landing = t.westLanding;
   if (wx >= t.eastWing.maxX && wx <= landing.outerX && wz >= landing.minZ && wz <= landing.maxZ) return t.floorY;
 
-  if (contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz)) return t.floorY;
+  if (inWing) return t.floorY;
   return null;
 }

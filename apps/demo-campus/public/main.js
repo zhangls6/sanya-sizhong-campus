@@ -210,8 +210,8 @@ async function boot() {
     pixelPass.setSize(window.innerWidth, window.innerHeight, dpr);
 
     const shadowSize = powerSaveMode
-      ? (touchCameraControls ? 512 : 768)
-      : (quality === 'ultra' ? 2048 : quality === 'normal' ? (touchCameraControls ? 768 : 1024) : (touchCameraControls ? 1024 : 2048));
+      ? (touchCameraControls ? 768 : 1024)
+      : (quality === 'normal' ? 1024 : 2048);
     if (sunLight.shadow.mapSize.x !== shadowSize || sunLight.shadow.mapSize.y !== shadowSize) {
       sunLight.shadow.map?.dispose?.();
       sunLight.shadow.map = null;

@@ -61,23 +61,21 @@ export function createPowerGovernor({ isTouchDevice = false } = {}) {
   function computeOptimalDpr(viewportWidth, qualityTier = 'high', powerSaveMode = false) {
     const raw = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
     const isNarrow = isTouchDevice || viewportWidth <= 860;
-    const isHiDpiDesktop = !isNarrow && raw >= 1.45; // MacBook Retina 2x 与 Windows 150% 高分屏统一纳入高清省载档
+    const isHiDpiDesktop = !isNarrow && raw >= 1.45;
 
+    // 各档均不超过设备原生 DPR，省电模式优先于画质档位。
     if (powerSaveMode) {
-      return Math.min(raw, isNarrow ? 0.95 : 1.0);
+      return Math.min(raw, isNarrow ? 1.0 : 1.05);
     }
     if (qualityTier === 'normal') {
-      return Math.min(raw, isNarrow ? 0.95 : 1.05);
+      return Math.min(raw, isNarrow ? 1.25 : 1.35);
     }
     if (qualityTier === 'ultra') {
-      if (isNarrow) return Math.min(raw, 1.30);
-      if (viewportWidth > 2000) return Math.min(raw, 1.45);
-      return Math.min(raw, isHiDpiDesktop ? 1.50 : 1.65);
+      return Math.min(raw, 2.0);
     }
-    // high（默认推荐）：Retina 2x 屏按 1.25 渲染，相比 1.50 削减 31% 像素填充与发热，同时保持清晰锐利
-    if (isNarrow) return Math.min(raw, 1.15);
-    if (viewportWidth > 2000) return Math.min(raw, 1.25);
-    return Math.min(raw, isHiDpiDesktop ? 1.25 : 1.40);
+    // high（默认）：触屏、窄屏、超宽屏和高分桌面屏上限为 1.75，兼顾清晰度与功耗。
+    if (isNarrow || viewportWidth > 2000) return Math.min(raw, 1.75);
+    return Math.min(raw, isHiDpiDesktop ? 1.75 : 2.0);
   }
 
   function evaluateFrameBudget({ nowMs, frameNo, powerSaveMode = false, userMovingOrBusy = false, activeMiniGame = false }) {
