@@ -36,9 +36,9 @@ export const CENTER_TEACHING_BLUEPRINT = {
     {
       id: 'center_teaching_main',
       offsetX: 8.25,
-      offsetZ: 0,
+      offsetZ: 2.3,
       width: 51.5,
-      depth: 20.0,
+      depth: 15.4,
       floors: 4,
       floorH: 3.35,
       facades: {

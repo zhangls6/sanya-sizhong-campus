@@ -57,6 +57,8 @@ const complexBase = {
 // 穿楼门厅上方的教室与主体共用北墙线，楼面仍由教学楼连廊采样。
 const { rooms, corridor2F } = complexBase;
 const south2F = { minZ: corridor2F.maxZ, maxZ: 13.00 };
+const corridor3F = Object.freeze({ minX: -48.50, maxX: corridorMaxX, minZ: northCorridorZ, maxZ: 2.20 });
+const south3F = { minZ: corridor3F.maxZ, maxZ: 13.00 };
 export const SANYA_COMPLEX = Object.freeze({
   ...complexBase,
   gatewayCeiling2FY: 7.30,
@@ -71,6 +73,25 @@ export const SANYA_COMPLEX = Object.freeze({
     mensRestroom: Object.freeze({ ...rooms.mensRestroom, minZ: corridor2F.maxZ }),
   }),
   womensRestroom2F: complexBase.womensRestroom,
+  ceiling3FY: floorYs[3],
+  corridor3F,
+  terrace3FWest: Object.freeze({ minX: corridor3F.minX, maxX: podium.minX, minZ, maxZ: northCorridorZ }),
+  terrace3FEast: Object.freeze({ minX: podium.maxX, maxX, minZ, maxZ: northCorridorZ }),
+  gym3F: Object.freeze({ minX: podium.minX, maxX: podium.maxX, minZ: -8.50, maxZ: northCorridorZ, label: '健身房', signLabel: '教工健身房' }),
+  womensRestroom3F: complexBase.womensRestroom,
+  rooms3F: Object.freeze({
+    jiaowu: Object.freeze({ minX: corridor3F.minX, maxX: -41.60, ...south3F, label: '教务室', signLabel: '教务室', inGateway: true }),
+    jiaoyan: Object.freeze({ minX: -41.60, maxX: -34.70, ...south3F, label: '教研室', signLabel: '教研室' }),
+    printing: Object.freeze({ minX: -34.70, maxX: rooms.westStair.minX, ...south3F, label: '印刷室', signLabel: '印刷室' }),
+    westStair: Object.freeze({ ...rooms.westStair, minZ: corridor3F.maxZ }),
+    principal: Object.freeze({ minX: rooms.westStair.maxX, maxX: -18.20, ...south3F, label: '校长办公室', signLabel: '校长办公室' }),
+    meeting: Object.freeze({ minX: -18.20, maxX: -8.80, ...south3F, label: '会议室', signLabel: '会议室' }),
+    vicePrincipal: Object.freeze({ minX: -8.80, maxX: -4.90, ...south3F, label: '副校长办公室', signLabel: '副校长办公室' }),
+    partyOffice: Object.freeze({ minX: -4.90, maxX: -1.00, ...south3F, label: '党办公室', signLabel: '党办公室' }),
+    generalAffairs: Object.freeze({ minX: -1.00, maxX: rooms.eastStair.minX, ...south3F, label: '总务处', signLabel: '总务处' }),
+    eastStair: Object.freeze({ ...rooms.eastStair, minZ: corridor3F.maxZ }),
+    mensRestroom: Object.freeze({ ...rooms.mensRestroom, minZ: corridor3F.maxZ }),
+  }),
 });
 
 export const COMPLEX_STAIRS = Object.freeze([SANYA_COMPLEX.rooms.westStair, SANYA_COMPLEX.rooms.eastStair]);
@@ -81,6 +102,12 @@ function contains(rect, x, z) {
 
 function onSecondFloor(c, x, z) {
   return (contains(c, x, z) && z >= northCorridorZ) || contains(c.womensRestroom2F, x, z);
+}
+
+// 三层室内向西跨过门厅，健身房向北伸出低层边界；南排采样包括外墙下的板边。
+function insideThirdFloor(c, x, z) {
+  return contains(c.gym3F, x, z) || contains(c.corridor3F, x, z) || contains(c.womensRestroom3F, x, z)
+    || (x >= c.corridor3F.minX && x <= c.maxX && z >= c.corridor3F.maxZ && z <= c.maxZ);
 }
 
 // 五层为梯顶，六层标高只供上方封板使用。
@@ -110,6 +137,7 @@ export function complexFloorAt(x, z, y) {
     return z <= podium.backWallFrontZ && y >= podium.deckY - 0.02 && y < c.ceiling1FY - 0.02 ? 0 : -1;
   }
   if (!Number.isFinite(y) || y < c.floorY - 0.38 || y > c.stairTopY) return -1;
+  if (y >= c.ceiling2FY - 0.02 && y < c.ceiling3FY - 0.02) return insideThirdFloor(c, x, z) ? 2 : -1;
   if (!contains(c, x, z) && !contains(c.womensRestroom, x, z)) return -1;
   if (COMPLEX_STAIRS.some((stair) => contains(stair, x, z))) return nearestSurfaceIndex(y);
   // 楼板边缘留 2cm 高度余量，避免走到楼面时受浮点误差影响。
@@ -162,7 +190,9 @@ export function getSanyaComplexGroundY(wx, wz, refY = SANYA_COMPLEX.floorY) {
     return nearestSurface(y);
   }
 
-  if (contains(podium, wx, wz) && wz < podium.backWallZ) return getSanyaPodiumGroundY(wx, wz);
+  if (y >= 6.85 && y < 10.6 && (insideThirdFloor(c, wx, wz)
+    || contains(c.terrace3FWest, wx, wz) || contains(c.terrace3FEast, wx, wz))) return floorYs[2];
+  if (y < 6.85 && contains(podium, wx, wz) && wz < podium.backWallZ) return getSanyaPodiumGroundY(wx, wz);
   if (y >= 3.5 && y < 6.85 && onSecondFloor(c, wx, wz)) return c.ceiling1FY;
   const { minX, maxX, outerZ, innerZ } = c.eastNorthSteps;
   if (wx >= minX && wx <= maxX && wz >= outerZ && wz <= innerZ) {

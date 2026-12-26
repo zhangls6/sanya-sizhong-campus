@@ -3,7 +3,7 @@ import { SANYA_COMPLEX as c, COMPLEX_STAIRS } from './sanya-sizhong-complex.js';
 import { addInstancedBatch } from './sanya-sizhong-surroundings.js';
 
 // 各段廊道按各自的板底均分灯扇间距，避开收口梁。
-function buildCorridorFans(group, sections, ceiling, { wood, lamp }) {
+export function buildCorridorFans(group, sections, ceiling, { wood, lamp }, floor = 2) {
   const fans = [], blades = [];
   for (const { left, right, fanZ, ceilingY = ceiling } of sections) {
     const count = Math.max(1, Math.round((right - left) / 4.5));
@@ -29,18 +29,27 @@ function buildCorridorFans(group, sections, ceiling, { wood, lamp }) {
   outline.closePath();
   const blade = new THREE.ExtrudeGeometry(outline, { depth: 0.025, bevelEnabled: false, curveSegments: 4 })
     .rotateX(-Math.PI / 2).translate(0, -0.28, 0);
-  addInstancedBatch(group, 'Complex_CorridorFanMounts2F', new THREE.LatheGeometry(profile, 24), wood, fans);
-  addInstancedBatch(group, 'Complex_CorridorFanLights2F', shade, lamp, fans);
-  addInstancedBatch(group, 'Complex_CorridorFanBlades2F', blade, wood, blades);
+  addInstancedBatch(group, 'Complex_CorridorFanMounts' + floor + 'F', new THREE.LatheGeometry(profile, 24), wood, fans);
+  addInstancedBatch(group, 'Complex_CorridorFanLights' + floor + 'F', shade, lamp, fans);
+  addInstancedBatch(group, 'Complex_CorridorFanBlades' + floor + 'F', blade, wood, blades);
 }
 
-// 沿墙坐标 u：南北墙为 X、东西墙为 Z。每个洞口只参与一次分段和碰撞登记。
-export function buildComplexRooms(group, interior1F, interior2F, mats, { addBlock1F, addBlock2F }, gatewaySign) {
-  const { floorY, ceiling1FY: y2, ceiling2FY: y3, wallDepth, slabDepth, rooms, rooms2F, womensRestroom: annex } = c;
-  const underside = y2 - slabDepth, half = wallDepth / 2;
-  const upperCeiling = y3 - slabDepth, gatewayCeiling = c.gatewayCeiling2FY;
-  const { white, granite, blue, frame, grille, wood, steel, glass, frosted, lamp } = mats;
-  const boxes = new Map(), panes = new Map(), lights = [];
+// 按室内净宽、净深均分灯位，窄厕一列、办公室两列、大开间四列。
+export function lightGrid(target, a, b, front, back, ceiling) {
+  const cols = Math.max(1, Math.round((b - a) / 3.2));
+  const rows = Math.max(1, Math.round((back - front) / 3.6));
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = a + (i + 0.5) * (b - a) / cols;
+      const z = front + (j + 0.5) * (back - front) / rows;
+      target.push({ position: [x, ceiling - 0.035, z], scale: [0.86, 0.07, 0.54] });
+    }
+  }
+}
+
+// 沿墙坐标 u：南北墙为 X、东西墙为 Z。各层共用洞口切分、窗框与批次，门扇由本层装配。
+export function createComplexRoomParts({ white, frame, grille, steel, frosted }, door) {
+  const boxes = new Map(), panes = new Map();
   const batch = (map, mat, part) => {
     if (!map.has(mat)) map.set(mat, []);
     map.get(mat).push(part);
@@ -59,6 +68,89 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
       rotation: [0, side ? Math.PI / 2 : 0, 0], scale: [b - a, high - low, 1],
     });
   };
+
+  function facade(side, start, end, axis, base, top, openings, block, depth = c.wallDepth) {
+    const center = axis + depth / 2;
+    const part = (mat, a, b, low, high, d0 = axis, d1 = axis + depth) => side
+      ? box(mat, d0, d1, low, high, a, b)
+      : box(mat, a, b, low, high, d0, d1);
+    const solid = (a, b, low, high) => part(white, a, b, low, high);
+    const stop = (a, b, d0 = axis, d1 = axis + depth) => {
+      if (b <= a || !block) return;
+      if (side) block(d0, d1, a, b);
+      else block(a, b, d0, d1);
+    };
+    const window = ({ a, b, sill, head, count, mat, screened, sliding, fanlight = head - sill > 1.35 }) => {
+      const rim = 0.065;
+      const trim = (l, r, bottom, cap) => part(sliding ? steel : screened ? grille : frame, l, r, bottom, cap,
+        center - 0.057, center + 0.057);
+      trim(a, b, sill, sill + rim);
+      trim(a, b, head - rim, head);
+      trim(a, a + rim, sill + rim, head - rim);
+      trim(b - rim, b, sill + rim, head - rim);
+      const pitch = (b - a - 2 * rim) / count;
+      const divider = head - 0.38;
+      for (let i = 0; i < count; i++) {
+        const u = a + rim + pitch * i;
+        const l = u + (i ? 0.023 : 0), r = u + pitch - (i + 1 < count ? 0.023 : 0);
+        if (i) trim(u - 0.023, u + 0.023, sill + rim, head - rim);
+        if (fanlight) {
+          trim(l, r, divider, divider + 0.045);
+          panel(mat, side, center, l, r, divider + 0.045, head - rim);
+        }
+        const track = sliding ? center + (i ? 0.018 : -0.018) : center;
+        panel(mat, side, track, l, r, sill + rim, fanlight ? divider : head - rim);
+      }
+      if (screened) {
+        for (let i = 0; i <= 15; i++) {
+          const u = a + 0.04 + (b - a - 0.08) * i / 15;
+          part(grille, u - 0.014, u + 0.014, sill, head, axis - 0.034, axis + 0.004);
+        }
+        for (const y of [sill + 0.15, head - 0.15]) {
+          part(grille, a, b, y - 0.023, y + 0.023, axis - 0.07, axis - 0.034);
+        }
+      }
+    };
+
+    let last = start;
+    for (const aperture of openings) {
+      const { a, b, sill, head } = aperture;
+      solid(last, a, base, top);
+      stop(last, a);
+      if (sill !== undefined) {
+        solid(a, b, base, sill);
+        stop(a, b);
+        window(aperture);
+      } else if (aperture.style) {
+        door(aperture, { side, axis, center, base, top, depth, part, stop });
+      }
+      solid(a, b, head, top);
+      last = b;
+    }
+    solid(last, end, base, top);
+    stop(last, end);
+  }
+
+  function flush(group, unit, prefix = 'Complex_') {
+    for (const [mat, items] of boxes) {
+      addInstancedBatch(group, prefix + 'WallsAndFrames_' + mat.id, unit, mat, items,
+        { castShadow: true, receiveShadow: true });
+    }
+    const plane = new THREE.PlaneGeometry();
+    for (const [mat, items] of panes) {
+      addInstancedBatch(group, prefix + (mat === frosted ? 'FrostedGlass' : 'ClearGlass'), plane, mat, items);
+    }
+  }
+  return { box, panel, facade, flush };
+}
+
+export function buildComplexRooms(group, interior1F, interior2F, mats, { addBlock1F, addBlock2F }, gatewaySign) {
+  const { floorY, ceiling1FY: y2, ceiling2FY: y3, wallDepth, slabDepth, rooms, rooms2F, womensRestroom: annex } = c;
+  const underside = y2 - slabDepth, half = wallDepth / 2;
+  const upperCeiling = y3 - slabDepth, gatewayCeiling = c.gatewayCeiling2FY;
+  const { white, granite, blue, frame, wood, steel, glass, frosted, lamp } = mats;
+  const lights = [];
+  const { box, panel, facade, flush } = createComplexRoomParts(mats, door);
 
   function classroomSigns(label, a, b, axis, clearHead, head, top) {
     const sign = gatewaySign(960, 180, (ctx, w, h, text) => {
@@ -93,135 +185,73 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
     }
   }
 
-  function facade(side, start, end, axis, base, top, openings, block, depth = wallDepth) {
-    const center = axis + depth / 2;
-    const part = (mat, a, b, low, high, d0 = axis, d1 = axis + depth) => side
-      ? box(mat, d0, d1, low, high, a, b)
-      : box(mat, a, b, low, high, d0, d1);
-    const solid = (a, b, low, high) => part(white, a, b, low, high);
-    const stop = (a, b, d0 = axis, d1 = axis + depth) => {
-      if (b <= a || !block) return;
-      if (side) block(d0, d1, a, b);
-      else block(a, b, d0, d1);
-    };
-    const window = ({ a, b, sill, head, count, mat, screened, sliding }) => {
-      const rim = 0.065;
-      const trim = (l, r, bottom, cap) => part(sliding ? steel : screened ? grille : frame, l, r, bottom, cap,
-        center - 0.057, center + 0.057);
-      trim(a, b, sill, sill + rim);
-      trim(a, b, head - rim, head);
-      trim(a, a + rim, sill + rim, head - rim);
-      trim(b - rim, b, sill + rim, head - rim);
-      const pitch = (b - a - 2 * rim) / count;
-      const fanlight = head - sill > 1.35;
-      const divider = head - 0.38;
-      for (let i = 0; i < count; i++) {
-        const u = a + rim + pitch * i;
-        const l = u + (i ? 0.023 : 0), r = u + pitch - (i + 1 < count ? 0.023 : 0);
-        if (i) trim(u - 0.023, u + 0.023, sill + rim, head - rim);
-        if (fanlight) {
-          trim(l, r, divider, divider + 0.045);
-          panel(mat, side, center, l, r, divider + 0.045, head - rim);
-        }
-        const track = sliding ? center + (i ? 0.018 : -0.018) : center;
-        panel(mat, side, track, l, r, sill + rim, fanlight ? divider : head - rim);
-      }
-      if (screened) {
-        for (let i = 0; i <= 15; i++) {
-          const u = a + 0.04 + (b - a - 0.08) * i / 15;
-          part(grille, u - 0.014, u + 0.014, sill, head, axis - 0.034, axis + 0.004);
-        }
-        for (const y of [sill + 0.15, head - 0.15]) {
-          part(grille, a, b, y - 0.023, y + 0.023, axis - 0.07, axis - 0.034);
-        }
-      }
-    };
-
-    function door({ a, b, head, rim, style, label, clearHead, rear }) {
-      const left = a + rim, right = b - rim;
-      const trim = style === 'blue' ? blue : style === 'dance' ? wood : frame;
-      part(trim, a, left, base, head - rim);
-      part(trim, right, b, base, head - rim);
-      part(trim, a, b, head - rim, head);
-      stop(a, left);
-      stop(right, b);
-      if (style === 'classroom') {
-        // 横梃下皮即净高。前门向西、后门向东贴垛内开，门叶从墙内皮起算。
-        part(frame, left, right, clearHead, clearHead + rim);
-        panel(glass, false, center, left, right, clearHead + rim, head - rim);
-        const back = axis + depth, tip = back + right - left;
-        const x0 = rear ? right : left - rim, x1 = x0 + rim;
-        const bottom = base + 0.035, belt = base + 1.04, cap = clearHead - 0.025;
-        box(frame, x0, x1, bottom, belt, back, tip);
-        box(frame, x0, x1, cap - 0.09, cap, back, tip);
-        for (const z of [back, tip - 0.09]) box(frame, x0, x1, belt, cap - 0.09, z, z + 0.09);
-        panel(glass, true, (x0 + x1) / 2, back + 0.09, tip - 0.09, belt, cap - 0.09);
-        const handle = rear ? x1 : x0 - 0.04;
-        box(steel, handle, handle + 0.04, base + 0.84, base + 0.99, tip - 0.24, tip - 0.08);
-        stop(x0, x1, back, tip);
-        if (!rear) classroomSigns(label, a, b, axis, clearHead, head, top);
-        return;
-      }
-      const width = right - left;
-      const double = style === 'dance' || style === 'library';
-      if (double || style === 'blue') {
-        // 向室内开足 90°，叶片及把手随门垛收边，正面净洞不再有碰撞盒。
-        const back = axis + depth, tip = back + width / (double ? 2 : 1);
-        const bottom = base + 0.045, cap = head - rim - 0.035;
-        for (const hinge of double ? [left, right] : [left]) {
-          const l = hinge === left ? hinge - 0.066 : hinge;
-          const r = l + 0.066;
-          if (double) {
-            box(trim, l, r, bottom, bottom + 0.13, back, tip);
-            box(trim, l, r, cap - 0.075, cap, back, tip);
-            for (const z of [back, tip - 0.065]) box(trim, l, r, bottom + 0.13, cap - 0.075, z, z + 0.065);
-            panel(glass, true, l + 0.033, back + 0.065, tip - 0.065, bottom + 0.13, cap - 0.075);
-          } else {
-            box(blue, l, r, bottom, cap, back, tip);
-            for (const z of [back + 0.12, tip - 0.18]) {
-              box(frame, l - 0.035, l, bottom + 0.14, cap - 0.14, z, z + 0.055);
-            }
+  function door({ a, b, head, rim, style, label, clearHead, rear },
+    { side, axis, center, base, top, depth, part, stop }) {
+    const left = a + rim, right = b - rim;
+    const trim = style === 'blue' ? blue : style === 'dance' ? wood : frame;
+    part(trim, a, left, base, head - rim);
+    part(trim, right, b, base, head - rim);
+    part(trim, a, b, head - rim, head);
+    stop(a, left);
+    stop(right, b);
+    if (style === 'classroom') {
+      // 横梃下皮即净高。前门向西、后门向东贴垛内开，门叶从墙内皮起算。
+      part(frame, left, right, clearHead, clearHead + rim);
+      panel(glass, false, center, left, right, clearHead + rim, head - rim);
+      const back = axis + depth, tip = back + right - left;
+      const x0 = rear ? right : left - rim, x1 = x0 + rim;
+      const bottom = base + 0.035, belt = base + 1.04, cap = clearHead - 0.025;
+      box(frame, x0, x1, bottom, belt, back, tip);
+      box(frame, x0, x1, cap - 0.09, cap, back, tip);
+      for (const z of [back, tip - 0.09]) box(frame, x0, x1, belt, cap - 0.09, z, z + 0.09);
+      panel(glass, true, (x0 + x1) / 2, back + 0.09, tip - 0.09, belt, cap - 0.09);
+      const handle = rear ? x1 : x0 - 0.04;
+      box(steel, handle, handle + 0.04, base + 0.84, base + 0.99, tip - 0.24, tip - 0.08);
+      stop(x0, x1, back, tip);
+      if (!rear) classroomSigns(label, a, b, axis, clearHead, head, top);
+      return;
+    }
+    const width = right - left;
+    const double = style === 'dance' || style === 'library';
+    if (double || style === 'blue') {
+      // 向室内开足 90°，叶片及把手随门垛收边，正面净洞不再有碰撞盒。
+      const back = axis + depth, tip = back + width / (double ? 2 : 1);
+      const bottom = base + 0.045, cap = head - rim - 0.035;
+      for (const hinge of double ? [left, right] : [left]) {
+        const l = hinge === left ? hinge - 0.066 : hinge;
+        const r = l + 0.066;
+        if (double) {
+          box(trim, l, r, bottom, bottom + 0.13, back, tip);
+          box(trim, l, r, cap - 0.075, cap, back, tip);
+          for (const z of [back, tip - 0.065]) box(trim, l, r, bottom + 0.13, cap - 0.075, z, z + 0.065);
+          panel(glass, true, l + 0.033, back + 0.065, tip - 0.065, bottom + 0.13, cap - 0.075);
+        } else {
+          box(blue, l, r, bottom, cap, back, tip);
+          for (const z of [back + 0.12, tip - 0.18]) {
+            box(frame, l - 0.035, l, bottom + 0.14, cap - 0.14, z, z + 0.055);
           }
-          const handle = hinge === left ? r : l - 0.042;
-          box(steel, handle, handle + 0.042, base + 0.86, base + 1.29, tip - 0.16, tip - 0.116);
-          stop(l, r, back, tip);
         }
+        const handle = hinge === left ? r : l - 0.042;
+        box(steel, handle, handle + 0.042, base + 0.86, base + 1.29, tip - 0.16, tip - 0.116);
+        stop(l, r, back, tip);
       }
-      if (!label) return;
-      const middle = (a + b) / 2;
-      const w = double ? b - a + 0.28 : 1.10;
-      const h = double ? 0.38 : 0.29;
-      const y = head + 0.27;
-      part(double ? wood : frame, middle - w / 2, middle + w / 2, y - h / 2, y + h / 2, axis - 0.10, axis);
-      const sign = gatewaySign(640, 124, (ctx, width, height, text) => {
-        ctx.fillStyle = double ? '#fff8e1' : '#18564e';
-        ctx.fillRect(0, 0, width, height);
-        text(label, width / 2, height / 2, 85, double ? '#75391c' : '#fffbed');
-      }, double ? 0.65 : 0.12);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.048, h - 0.042), sign);
-      face.name = 'Complex_RoomSign_' + label;
-      face.position.set(side ? axis - 0.12 : middle, y, side ? middle : axis - 0.12);
-      face.rotation.y = side ? -Math.PI / 2 : Math.PI;
-      (base === y2 ? interior2F : interior1F).add(face);
     }
-
-    let last = start;
-    for (const aperture of openings) {
-      const { a, b, sill, head } = aperture;
-      solid(last, a, base, top);
-      stop(last, a);
-      if (sill !== undefined) {
-        solid(a, b, base, sill);
-        stop(a, b);
-        window(aperture);
-      } else if (aperture.style) {
-        door(aperture);
-      }
-      solid(a, b, head, top);
-      last = b;
-    }
-    solid(last, end, base, top);
-    stop(last, end);
+    if (!label) return;
+    const middle = (a + b) / 2;
+    const w = double ? b - a + 0.28 : 1.10;
+    const h = double ? 0.38 : 0.29;
+    const y = head + 0.27;
+    part(double ? wood : frame, middle - w / 2, middle + w / 2, y - h / 2, y + h / 2, axis - 0.10, axis);
+    const sign = gatewaySign(640, 124, (ctx, width, height, text) => {
+      ctx.fillStyle = double ? '#fff8e1' : '#18564e';
+      ctx.fillRect(0, 0, width, height);
+      text(label, width / 2, height / 2, 85, double ? '#75391c' : '#fffbed');
+    }, double ? 0.65 : 0.12);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.048, h - 0.042), sign);
+    face.name = 'Complex_RoomSign_' + label;
+    face.position.set(side ? axis - 0.12 : middle, y, side ? middle : axis - 0.12);
+    face.rotation.y = side ? -Math.PI / 2 : Math.PI;
+    (base === y2 ? interior2F : interior1F).add(face);
   }
 
   const win = (a, b, sill, head, count = 2, mat = glass, screened = false) =>
@@ -263,18 +293,6 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
   const east = rooms.mensRestroom.maxX;
   const north2 = c.corridor2F.maxZ;
   const upperLights = [];
-  // 按室内净宽、净深均分灯位，窄厕一列、办公室两列、大开间四列。
-  function lightGrid(target, a, b, front, back, ceiling) {
-    const cols = Math.max(1, Math.round((b - a) / 3.2));
-    const rows = Math.max(1, Math.round((back - front) / 3.6));
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        const x = a + (i + 0.5) * (b - a) / cols;
-        const z = front + (j + 0.5) * (back - front) / rows;
-        target.push({ position: [x, ceiling - 0.035, z], scale: [0.86, 0.07, 0.54] });
-      }
-    }
-  }
   // 相邻房间只砌一道中心分隔墙，端头与整排前后墙在内皮处对接。
   for (const room of row.slice(1)) {
     const x = room.minX;
@@ -480,12 +498,5 @@ export function buildComplexRooms(group, interior1F, interior2F, mats, { addBloc
   const unit = new THREE.BoxGeometry();
   addInstancedBatch(interior1F, 'Complex_CeilingLights1F', unit, lamp, lights);
   addInstancedBatch(interior2F, 'Complex_CeilingLights2F', unit, lamp, upperLights);
-  for (const [mat, items] of boxes) {
-    addInstancedBatch(group, 'Complex_WallsAndFrames_' + mat.id, unit, mat, items,
-      { castShadow: true, receiveShadow: true });
-  }
-  const plane = new THREE.PlaneGeometry();
-  for (const [mat, items] of panes) {
-    addInstancedBatch(group, mat === frosted ? 'Complex_FrostedGlass' : 'Complex_ClearGlass', plane, mat, items);
-  }
+  flush(group, unit);
 }

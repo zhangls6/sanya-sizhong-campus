@@ -1,4 +1,4 @@
-/** 两翼前三层、二层综合楼连廊与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
+/** 两翼前三层、二三层综合楼连廊与两座折返楼梯的几何、碰撞和地面采样共用这组尺寸。 */
 export const floorYs = Object.freeze([1.65, 5.00, 8.35, 11.70, 15.05, 18.40]);
 export const SANYA_TEACHING = Object.freeze({
   minX: -69.5,
@@ -8,6 +8,7 @@ export const SANYA_TEACHING = Object.freeze({
   eastWing: Object.freeze({ minX: -69.4, maxX: -48.6, minZ: -27.7, maxZ: 16.9 }),
   northWing: Object.freeze({ minX: -69.5, maxX: -44.5, minZ: -46.0, maxZ: -27.7 }),
   complexBridge2F: Object.freeze({ minX: -48.6, maxX: -39.50, minZ: -2.20, maxZ: 13.00 }),
+  complexBridge3F: Object.freeze({ minX: -48.6, maxX: -39.50, minZ: -6.80, maxZ: 13.00 }),
   floorYs,
   floorY: floorYs[0],
   groundY: 0.10,
@@ -76,7 +77,10 @@ export function teachingFloorAt(x, z, y) {
   const inWing = contains(t.eastWing, x, z) || contains(t.northWing, x, z);
   if (y < floorYs[1] - 0.35) return inWing ? 0 : -1;
   if (y < floorYs[2] - 0.35) return inWing || contains(t.complexBridge2F, x, z) ? 1 : -1;
-  return y <= floorYs[3] + 0.42 && inWing ? 2 : -1;
+  if (y > floorYs[3] + 0.42) return -1;
+  // 三楼连廊北侧为露台，地面连续，越过退台线即切回室外相机。
+  if (contains(t.complexBridge3F, x, z)) return z >= t.complexBridge2F.minZ ? 2 : -1;
+  return inWing ? 2 : -1;
 }
 
 function steppedHeight(x, innerX, outerX, steps) {
@@ -131,9 +135,9 @@ export function getSanyaTeachingGroundY(wx, wz, refY = SANYA_TEACHING.floorY) {
     if (wz >= southRunZ[0] && wz <= southRunZ[1]) return nearestSurface(y, 0.5 + (wx - upperX) / (2 * run));
     return nearestSurface(y);
   }
-  // 先从梯段进入整层平台，再切换到对应的楼板；连廊只承接二楼。
+  // 先从梯段进入整层平台，再切换到对应楼层的连廊或露台。
   const inWing = contains(t.eastWing, wx, wz) || contains(t.northWing, wx, wz);
-  if (y >= 6.85 && y <= floorYs[3] + 0.42 && inWing) return floorYs[2];
+  if (y >= 6.85 && y <= floorYs[3] + 0.42 && (inWing || contains(t.complexBridge3F, wx, wz))) return floorYs[2];
   if (y >= 3.5 && y < 6.85 && (inWing || contains(t.complexBridge2F, wx, wz))) {
     return floorYs[1];
   }
