@@ -247,9 +247,9 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
 
   // 1) 单层高精 1024x352 DataTexture（47.6m x 15.2m，0mm 共面闪烁！）
   // 精准还原四色布局：砖红最外圈 + 翡翠绿三分外区 + 亮天蓝三分内区 + 深碳灰长方形油漆区 + 砖红中圈 + 纤细白线
-  const totalW = 47.6; // X: -41.1 .. +6.5
+  const totalW = 47.6; // X: -37.1 .. +10.5
   const totalD = 15.2; // Z:  15.2 .. 30.4
-  const cx = -17.3;
+  const cx = -13.3;
   const cz = 22.8;
 
   const courtTex = makeDataTex(1024, 352, (ctx, W, H) => {
@@ -385,7 +385,7 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   padMesh.userData._sportsKit = true;
   complex.add(padMesh);
 
-  // 2) 4 座深绿色单臂斜撑液压篮球架（中间两座背靠背立于 x = -17.3 砖红分隔带，图 14 俯拍同款！）
+  // 2) 4 座深绿色单臂斜撑液压篮球架（中间两座背靠背立于 x = -13.3 砖红分隔带，图 14 俯拍同款！）
   const glassTex = makeDataTex(128, 80, (ctx, w, h) => {
     ctx.fillStyle = 'rgba(218, 238, 246, 0.36)';
     ctx.fillRect(0, 0, w, h);
@@ -415,10 +415,10 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
   hoopMats.net.userData._noUvCheck = true;
 
   const hoopConfigs = [
-    { x: -40.25, rotY:  Math.PI * 0.5 }, // 西场西端架
-    { x: -18.15, rotY: -Math.PI * 0.5 }, // 西场东端架（中间背靠背左侧）
-    { x: -16.45, rotY:  Math.PI * 0.5 }, // 东场西端架（中间背靠背右侧）
-    { x:   5.65, rotY: -Math.PI * 0.5 }, // 东场东端架
+    { x: -36.25, rotY:  Math.PI * 0.5 }, // 西场西端架
+    { x: -14.15, rotY: -Math.PI * 0.5 }, // 西场东端架（中间背靠背左侧）
+    { x: -12.45, rotY:  Math.PI * 0.5 }, // 东场西端架（中间背靠背右侧）
+    { x:   9.65, rotY: -Math.PI * 0.5 }, // 东场东端架
   ];
   const padTopY = sportsY + 0.055;
   for (const hc of hoopConfigs) {
@@ -454,25 +454,26 @@ function buildTwinBasketballComplex(sportsGroup, sportsY, baseY, addCollider) {
     addCollider?.(xStart, xEnd, zMin, zMax);
   };
   // 北侧贴综合楼南柱廊脚（3 段绿看台，避开穿楼大门洞与东板房！）
-  addBleacherRun(-38.2, -28.6, 13.45, +1);
-  addBleacherRun(-27.2, -17.6, 13.45, +1);
-  addBleacherRun(-16.2,  -6.2, 13.45, +1);
+  addBleacherRun(-36.2, -25.2, 13.45, +1);
+  addBleacherRun(-23.8, -12.8, 13.45, +1);
+  addBleacherRun(-11.4,   0.4, 13.45, +1);
   // 连续看台与碰撞共用两入口内缘，各退 20cm 给扶手。
   const [west, east] = SANYA_DORMITORY.entrances;
   addBleacherRun(west.maxX + 0.2, east.minX - 0.2, 32.15, -1);
-  addBleacherRun(east.maxX + 0.2, 4.1, 32.15, -1);
+  addBleacherRun(east.maxX + 0.2, SANYA_DORMITORY.maxX - 0.3, 32.15, -1);
 
   // 4) 篮球场东北角贴综合楼南墙的蓝白活动板房（图 14 右上角实拍！）
   const cabinWhiteMat = makeMat({ color: 0xeff3f7, roughness: 0.72 });
   const cabinBlueMat = makeMat({ color: 0x2665b8, roughness: 0.55 });
-  const bx = 1.6, bz = 14.1;
-  const bBody = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.55, 2.0), cabinWhiteMat);
+  // 主楼南墙由退台改为 Z=13.2 的直墙，保留板房前沿，屋盖两端各留 3cm。
+  const bx = 5.6, bz = 14.2, capHalfD = 0.97;
+  const bBody = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.55, 1.8), cabinWhiteMat);
   bBody.position.set(bx, baseY + 1.275, bz);
   bBody.castShadow = true;
-  const bCap = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.14, 2.2), cabinBlueMat);
+  const bCap = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.14, capHalfD * 2), cabinBlueMat);
   bCap.position.set(bx, baseY + 2.60, bz);
   complex.add(bBody, bCap);
-  addCollider?.(bx - 2.7, bx + 2.7, bz - 1.1, bz + 1.1);
+  addCollider?.(bx - 2.7, bx + 2.7, bz - capHalfD, bz + capHalfD);
 }
 
 // 用单个截面挤出五级踏步、平台及内坡，交界处没有重叠面或贯穿地坪的竖缝。
@@ -785,7 +786,7 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     const dz = Math.max(0, Math.abs(wz + 42.3) - 0.2);
     if (dx * dx + dz * dz <= 22.5 ** 2) return turfY;
     if (wx >= -39.6 && wx <= -30.4 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
-    if (wx >= -41.1 && wx <= 6.5   && wz >= 15.2  && wz <= 30.4) return sportsY + 0.055;
+    if (wx >= -37.1 && wx <= 10.5 && wz >= 15.2 && wz <= 30.4) return sportsY + 0.055;
     // 仅在亭子外缘的 18cm 内过渡，避开北侧值班亭、东侧树池和南侧教学楼台阶。
     const deck = TEACHING_PAVILION_DECK;
     const edge = Math.max(Math.abs(wx - deck.x) - deck.width / 2, Math.abs(wz - deck.z) - deck.depth / 2);

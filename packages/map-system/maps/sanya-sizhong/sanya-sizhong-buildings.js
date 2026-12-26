@@ -200,14 +200,18 @@ function openTeachingBlueprintShell(blueprintGroup) {
 /**
  * 构建零山墙穿模的平滑四坡庑殿瓦顶 + 宽白出挑檐板（对齐三亚四中实景宽白平檐 + 卫星图低缓红瓦坡顶）
  */
-function addSmoothHipRoof(parent, { cx, cz, w, d, baseY, ridgeH = 2.2, overhang = 0.85, trimH = 0.28, trimWestInset = 0, roofMat, trimMat }) {
+function addSmoothHipRoof(parent, { cx, cz, w, d, baseY, ridgeH = 2.2, overhang = 0.85, trimH = 0.28, trimWestInset = 0, trimCutout, roofMat, trimMat }) {
   // 1) 宽出挑白色平屋檐板（比女儿墙高 >= 0.08m，绝不共面）
   if (trimMat && trimH > 0) {
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(w + overhang * 2 - trimWestInset, trimH, d + overhang * 2), trimMat);
-    eave.position.set(cx + trimWestInset / 2, baseY + trimH * 0.5, cz);
-    eave.castShadow = true;
-    eave.receiveShadow = true;
-    parent.add(eave);
+    const y = baseY + trimH * 0.5;
+    if (trimCutout) {
+      outsideOpening(cx - w / 2 - overhang + trimWestInset, cx + w / 2 + overhang,
+        cz - d / 2 - overhang, cz + d / 2 + overhang, trimCutout, (x0, x1, z0, z1) =>
+          landmarkBox(parent, trimMat, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, trimH, z1 - z0, true));
+    } else {
+      landmarkBox(parent, trimMat, cx + trimWestInset / 2, y, cz,
+        w + overhang * 2 - trimWestInset, trimH, d + overhang * 2, true);
+    }
   }
 
   // 2) 四坡庑殿瓦顶（单块干净封闭 6 面体几何：无重叠三角、无山墙穿插）
@@ -268,9 +272,19 @@ function addSmoothHipRoof(parent, { cx, cz, w, d, baseY, ridgeH = 2.2, overhang 
  * 为宿舍楼补出可进入的一层食堂、二至六层外廊与双楼梯。
  */
 function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteriorGroups = [] }) {
-  const d = SANYA_DORMITORY;
+  // 室内构件沿用原局部坐标；仅根组和两类碰撞在各自出口转换一次。
+  const shiftX = SANYA_DORMITORY.shiftX;
+  const d = {
+    ...SANYA_DORMITORY,
+    minX: SANYA_DORMITORY.minX - shiftX,
+    maxX: SANYA_DORMITORY.maxX - shiftX,
+    stairXs: SANYA_DORMITORY.stairXs.map(x => x - shiftX),
+    entrances: SANYA_DORMITORY.entrances.map(e => ({ ...e, minX: e.minX - shiftX, maxX: e.maxX - shiftX })),
+  };
+  const addLocalCollider = (x0, x1, z0, z1) => addCollider?.(x0 + shiftX, x1 + shiftX, z0, z1);
   const grp = new THREE.Group();
   grp.name = 'Sanya4_DormitoryDiningAndInterior';
+  grp.position.x = shiftX;
   grp.userData.dynamic = true;
   grp.userData.noBuildingFade = true;
   parent.add(grp);
@@ -590,7 +604,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
         e.stepStartZ + run / 2, radius, Math.hypot(run, baseHeight), radius,
         { ...dim, geometry: pipe, rotation: [Math.atan2(run, baseHeight), 0, 0] });
     }
-    addCollider?.(railX - 0.04, railX + 0.04, e.stepStartZ, e.stepEndZ);
+    addLocalCollider(railX - 0.04, railX + 0.04, e.stepStartZ, e.stepEndZ);
   }
   for (const [i, color] of [0x286f99, 0x327459].entries()) {
     const z = 31.55 + i * 0.34;
@@ -600,7 +614,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
     addBox('Dorm_BinLid', bin, -47.18, y + 0.76, z, 0.49, 0.08, 0.32);
     addBox('Dorm_BinLabel', tileMat, -47.43, y + 0.50, z, 0.02, 0.12, 0.22, dim);
   }
-  addCollider?.(-47.44, -46.93, 31.39, 32.05);
+  addLocalCollider(-47.44, -46.93, 31.39, 32.05);
 
   // 北侧半墙：通风槽真实贯通，叶片与铁网共用一张双面镂空贴图。
   const leaves = makeSignDataTexture(768, 320, (ctx, w, h) => {
@@ -668,6 +682,8 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
 
   target = floors[0];
   const diningBlocks = [];
+  const block = (x, z, w, depth) =>
+    diningBlocks.push([x + shiftX - w / 2, x + shiftX + w / 2, z - depth / 2, z + depth / 2]);
   const frontZ = 35.30;
   const clearH = ceilingY - diningY;
   const centerY = diningY + clearH / 2;
@@ -675,7 +691,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   // 一楼实体和碰撞用同一个包围盒；门洞、灯具和过梁不占地面。
   const solid = (name, mat, x, z, w, h, depth) => {
     addBox(name, mat, x, diningY + h / 2, z, w, h, depth);
-    diningBlocks.push([x - w / 2, x + w / 2, z - depth / 2, z + depth / 2]);
+    block(x, z, w, depth);
   };
   const panel = (name, mat, x, y, z, w, h, yaw = Math.PI) => {
     addBox(name, mat, x, y, z, w, h, 1, { ...dim, geometry: unitPlane, rotation: [0, yaw, 0] });
@@ -809,7 +825,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
           const x = pivot + dx * t, z = hingeZ + dz * t;
           const rx = Math.abs(dx) * 0.065 + Math.abs(dz) * 0.0325;
           const rz = Math.abs(dz) * 0.065 + Math.abs(dx) * 0.0325;
-          diningBlocks.push([x - rx, x + rx, z - rz, z + rz]);
+          block(x, z, 2 * rx, 2 * rz);
         }
         for (const y of [0.30, 1.12, 1.94]) {
           addBox('Dorm_EastFireHinge', railMat, pivot, diningY + y, hingeZ, 0.038, 0.16, 0.038, { ...dim, geometry: pipe });
@@ -829,7 +845,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
         const t = (i + 0.5) * 0.17;
         const x = hingeX + dx * t;
         const z = hingeZ + dz * t;
-        diningBlocks.push([x - 0.075, x + 0.075, z - 0.10, z + 0.10]);
+        block(x, z, 0.15, 0.20);
       }
       for (const y of [1.12, 2.0, 2.88]) {
         addBox('Dorm_FireHinge', railMat, hingeX, y, hingeZ, 0.045, 0.16, 0.045, { ...dim, geometry: pipe });
@@ -840,7 +856,7 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
         addBox('Dorm_Extinguisher', fireRed, sx + offset, 1.16, 35.05, 0.115, 0.62, 0.115, { ...dim, geometry: pipe });
         addBox('Dorm_ExtinguisherGrip', black, sx + offset, 1.52, 35.05, 0.18, 0.10, 0.065, dim);
       }
-      diningBlocks.push([sx + 1.06, sx + 1.60, 34.93, 35.17]);
+      block(sx + 1.33, 35.05, 0.54, 0.24);
     }
     for (const side of [-1, 1]) {
       solid('Dorm_StairSide', wallMat, sx + side * (opening + 0.05), 38.35, 0.10, clearH, 6.10);
@@ -860,8 +876,6 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   const hallBacker = makeMat({ color: 0x8ea3ad, roughness: 0.78 });
   const part = (name, mat, x, y, z, w, h, depth, opts = dim) =>
     addBox('Canteen_' + name, mat, x, diningY + y, z, w, h, depth, opts);
-  const block = (x, z, w, depth) =>
-    diningBlocks.push([x - w / 2, x + w / 2, z - depth / 2, z + depth / 2]);
   // westPanel(name, mat, x, y, z, wAlongZ, hAlongY)：旋转 -90° 后局部 X 沿世界 Z，局部 Y 沿世界 Y。
   const westPanel = (name, mat, x, y, z, w, h) =>
     panel('Canteen_' + name, mat, x, diningY + y, z, w, h, westYaw);
@@ -1489,12 +1503,12 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   }
 
   // 仅留两个入口；看台和北隔墙之间不再有穿入食堂的中门。
-  addCollider?.(d.minX - 0.2, d.minX + 0.25, d.minZ, d.maxZ);
-  addCollider?.(d.maxX - 0.25, d.maxX + 0.2, d.minZ, d.maxZ);
-  addCollider?.(d.minX, d.maxX, d.maxZ - 0.35, d.maxZ + 0.15);
-  addCollider?.(d.minX, west.minX, 32.35, 32.80);
-  addCollider?.(west.maxX, east.minX, 32.35, 32.80);
-  addCollider?.(east.maxX, d.maxX, 32.35, 32.80);
+  addLocalCollider(d.minX - 0.2, d.minX + 0.25, d.minZ, d.maxZ);
+  addLocalCollider(d.maxX - 0.25, d.maxX + 0.2, d.minZ, d.maxZ);
+  addLocalCollider(d.minX, d.maxX, d.maxZ - 0.35, d.maxZ + 0.15);
+  addLocalCollider(d.minX, west.minX, 32.35, 32.80);
+  addLocalCollider(west.maxX, east.minX, 32.35, 32.80);
+  addLocalCollider(east.maxX, d.maxX, 32.35, 32.80);
 
   for (const batch of batches.values()) {
     const { target, geometry, material, items } = batch;
@@ -1504,40 +1518,41 @@ function buildDormitoryInterior(parent, { addCollider, dormRoofGroup, dormExteri
   batches.clear();
 
   // 普通碰撞盒纵向贯穿整栋楼。桌椅、售货机与宿舍门墙只在所在楼层生效。
+  const world = SANYA_DORMITORY;
   const isBlocked = (x, z, r, y) => {
-    if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
-    const upstairs = y > d.floorYs[1] - 0.85;
-    if (upstairs && z - r < d.minZ + 0.24) return true;
+    if (x < world.minX || x > world.maxX || z < world.minZ || z > world.maxZ) return false;
+    const upstairs = y > world.floorYs[1] - 0.85;
+    if (upstairs && z - r < world.minZ + 0.24) return true;
     if (!upstairs) {
       for (const [x0, x1, z0, z1] of diningBlocks) {
         if (x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1) return true;
       }
     }
     // 梯井只有北端和南端平台能横向换道，防止从栏杆侧面跳到另一跑。
-    for (const sx of d.stairXs) {
+    for (const sx of world.stairXs) {
       const dx = Math.abs(x - sx);
-      if (dx > d.stairOpeningHalfWidthX + r) continue;
-      if (z > d.stairNorthZ && z < d.stairLandingZ - d.stairLandingDepth / 2) {
-        if (dx < r + 0.08 || dx + r > d.stairOpeningHalfWidthX) return true;
+      if (dx > world.stairOpeningHalfWidthX + r) continue;
+      if (z > world.stairNorthZ && z < world.stairLandingZ - world.stairLandingDepth / 2) {
+        if (dx < r + 0.08 || dx + r > world.stairOpeningHalfWidthX) return true;
         // 一楼没有下行跑，六楼没有上行跑，避免角色踏进没有台阶的井口。
-        if (z < d.stairNorthZ + 0.4 && ((x > sx && y < d.baseY + 1.1)
-          || (x < sx && y > d.floorYs.at(-1) - 1.1))) return true;
+        if (z < world.stairNorthZ + 0.4 && ((x > sx && y < world.baseY + 1.1)
+          || (x < sx && y > world.floorYs.at(-1) - 1.1))) return true;
       }
-      if (z >= d.stairLandingZ - d.stairLandingDepth / 2 && z < d.stairLandingZ + d.stairLandingDepth / 2) {
-        return dx + r > d.stairOpeningHalfWidthX;
+      if (z >= world.stairLandingZ - world.stairLandingDepth / 2 && z < world.stairLandingZ + world.stairLandingDepth / 2) {
+        return dx + r > world.stairOpeningHalfWidthX;
       }
-      if (z >= d.stairLandingZ + d.stairLandingDepth / 2 && z < d.stairLandingZ + 0.9) return true;
-      if (z <= d.stairLandingZ) return false;
+      if (z >= world.stairLandingZ + world.stairLandingDepth / 2 && z < world.stairLandingZ + 0.9) return true;
+      if (z <= world.stairLandingZ) return false;
     }
-    return upstairs && z + r > roomWallZ - 0.2;
+    return upstairs && z + r > world.roomWallZ - 0.2;
   };
 
   let visibleFloor = null;
   const update = (p) => {
     const floor = p ? dormitoryFloorAt(p.x, p.z, p.y) : -1;
     // 楼外及首层始终保留北墙、基座和入口，仅室内陈设与梯段按距离加载。
-    const nearDoor = p && p.z >= d.minZ - 12 && p.z <= d.maxZ + 3
-      && p.x >= d.minX - 5 && p.x <= d.maxX + 5;
+    const nearDoor = p && p.z >= world.minZ - 12 && p.z <= world.maxZ + 3
+      && p.x >= world.minX - 5 && p.x <= world.maxX + 5;
     const view = floor < 0 && !nearDoor ? -2 : floor;
     if (view === visibleFloor) return false;
     visibleFloor = view;
@@ -4616,12 +4631,10 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
   makeComplexSign(-6.90, Math.PI); // 北口朝操场（-Z）
   makeComplexSign(13.30, 0);       // 南口朝小门/篮球场（+Z）
 
-  // --- B. 两翼接缝与综合楼退台 ---
+  // --- B. 西侧教学楼两翼接缝 ---
   const seamJoints = [
     // 北翼与东翼连接带 (z = -27.85, x = -69.4..-48.6)
     { x: -59.0, z: -27.85, w: 20.6, d: 0.68, y0: 8.40, h: 12.02 },
-    // 综合楼主楼与东退台附楼连接缝 (x = -4.45, z = 3.1)
-    { x: -4.45, z: 3.1, w: 0.56, d: 18.8, h: 16.95 },
   ];
   // 西翼基座至南突翼之间的 14cm 旧缝由背衬封住，外侧五道壁柱保持原位。
   const westSill = landmarkBox(grp, graniteMat, -58.94, 3.135, 17.005, 20.86, 6.23, 0.21, true);
@@ -4636,16 +4649,15 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
 
   // --- C. 全校平滑四坡砖红瓦顶 + 宽白平屋檐（零山墙、零互撞、1:1 对齐卫星图与实景仰拍！） ---
   const mainRoofBaseY = 20.48; // 高出 20.42m 女儿墙顶部 6cm，彻底杜绝 coplanarH
+  // 教学楼南檐与综合楼檐板顶面同高。仅在 Z≥7.05 的交接段扣掉 5cm，外露西缘仍为 -49.19。
+  const southTrim = { minX: -69.50, maxX: -49.14, minZ: 7.05, maxZ: 17.35 };
   // 1) 综合楼主楼（横跨穿楼大门洞与主楼，一整块大气四坡红瓦顶 + 宽出挑白檐，图 10/12！）
   addSmoothHipRoof(grp, {
-    cx: -26.5, cz: 3.2, w: 43.4, d: 19.6,
+    cx: -18.25, cz: 3.2, w: 60.0, d: 19.6,
     baseY: mainRoofBaseY, ridgeH: 2.55, overhang: 1.05, trimH: 0.30, trimWestInset: 0.11,
+    trimCutout: southTrim,
     roofMat: redRoofMat, trimMat: whiteMat,
   });
-  // 综合楼东退台 5 层附楼宽白檐
-  const eastEave = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 20.4), whiteMat);
-  eastEave.position.set(-0.4, 17.24, 3.1);
-  grp.add(eastEave);
 
   // 2) 西教学楼仅保留西北和南端两段红瓦顶。
   // 西北红瓦坡顶
@@ -4672,8 +4684,9 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
   neTopCap.position.set(neTowerCx + 0.25, mainRoofBaseY + 3.02, neTowerCz);
   grp.add(neTopCap);
   // 南檐止于 Z=17.35，距五道柱冠最近 4cm。东边在综合楼挑檐上方退一级，
-  // 与 X=-49.14 的综合楼挑檐相接，且避开 X=-48.6725 的瓦面。
-  landmarkBox(grp, whiteMat, -59.32, 20.725, 12.2, 20.36, 0.11, 10.3, true);
+  // 上层檐板东缘 X=-48.78，距综合楼瓦面西缘 X=-48.7225 留 5.75cm。
+  landmarkBox(grp, whiteMat, (southTrim.minX + southTrim.maxX) / 2, 20.725, (southTrim.minZ + southTrim.maxZ) / 2,
+    southTrim.maxX - southTrim.minX, 0.11, southTrim.maxZ - southTrim.minZ, true);
   addSmoothHipRoof(grp, {
     cx: -59.14, cz: 12.2, w: 20.16, d: 9.74,
     baseY: 20.78, ridgeH: 1.95, overhang: 0.28, trimH: 0.18,
@@ -4687,17 +4700,17 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
   // 3) 宿舍楼东西两座塔楼四坡红瓦顶 + 顶檐（图 13 左上角可见红瓦顶！）
   const dormRoofBaseY = 20.18;
   addSmoothHipRoof(dormRoofGroup, {
-    cx: -45.8, cz: 39.5, w: 10.8, d: 13.8,
+    cx: -41.8, cz: 39.5, w: 10.8, d: 13.8,
     baseY: dormRoofBaseY, ridgeH: 2.15, overhang: 0.80, trimH: 0.26,
     roofMat: redRoofMat, trimMat: whiteMat,
   });
   addSmoothHipRoof(dormRoofGroup, {
-    cx: -1.2, cz: 39.5, w: 10.8, d: 13.8,
+    cx: 2.8, cz: 39.5, w: 10.8, d: 13.8,
     baseY: dormRoofBaseY, ridgeH: 2.15, overhang: 0.80, trimH: 0.26,
     roofMat: redRoofMat, trimMat: whiteMat,
   });
   const dormCenterEave = new THREE.Mesh(new THREE.BoxGeometry(33.4, 0.26, 15.2), whiteMat);
-  dormCenterEave.position.set(-23.5, dormRoofBaseY + 0.13, 39.5);
+  dormCenterEave.position.set(-19.5, dormRoofBaseY + 0.13, 39.5);
   dormRoofGroup.add(dormCenterEave);
 
   // 4) 小门西侧附楼深灰四坡顶
@@ -4731,7 +4744,7 @@ function buildDormitoryNorthFacade(parent, palette, { addCollider }) {
   // 原中轴实体塔会堵住楼层通道，因此这里只保留四列弧形阳台和外墙装饰。
 
   // C. 4 列对称外挑半圆形弧阳台柱列（每列 2–6 层共 5 层半圆阳台 + 不锈钢栏杆 + 校服晾衣点缀，图 13！）
-  const balconyXs = [-37.0, -29.2, -17.8, -10.0];
+  const balconyXs = [-33.0, -25.2, -13.8, -6.0];
   const balR = 1.68;
   const semiSlabGeo = new THREE.CylinderGeometry(balR, balR, 0.24, 14, 1, false, Math.PI * 0.5, Math.PI);
   const semiRailGeo = new THREE.CylinderGeometry(balR - 0.06, balR - 0.06, 0.92, 14, 1, true, Math.PI * 0.5, Math.PI);
@@ -5832,9 +5845,11 @@ function buildTeachingDutyRoom(grp, palette, baseY, addCollider) {
 // 梯间内外共用一堵开窗墙，窗格直接落在洞内；旧外皮不得从玻璃背后封住视线。
 function addTeachingStairWindows(grp, stair, faceX, z0, z1, top, wall, glass, frame, openings = null) {
   const { floorYs } = SANYA_TEACHING;
-  const { windowZ, maxX } = stair;
-  const a = windowZ - 0.775, b = windowZ + 0.775;
-  const depth = faceX + 0.09 - (maxX - 0.14);
+  const isMiddle = stair === SANYA_TEACHING.middleStair;
+  const winZ = isMiddle ? -9.95 : stair.windowZ;
+  const halfWidth = isMiddle ? 0.62 : 0.775;
+  const a = winZ - halfWidth, b = winZ + halfWidth;
+  const depth = faceX + 0.09 - (stair.maxX - 0.14);
   const pier = (left, right, bottom, head) => {
     landmarkBox(grp, wall, faceX + 0.09 - depth / 2, (bottom + head) / 2,
       (left + right) / 2, depth, head - bottom, right - left);
@@ -5858,21 +5873,59 @@ function addTeachingStairWindows(grp, stair, faceX, z0, z1, top, wall, glass, fr
   }
   pier(stair.minZ, a, floorYs[1], top);
   pier(b, stair.maxZ, floorYs[1], top);
+  const transoms = [], sliders = [];
   let cursor = floorYs[1];
   for (const y of floorYs.slice(1)) {
     const half = Math.min(0.875, SANYA_TEACHING.stairTopY - y - 1.16);
-    const center = y + 1;
-    pier(a, b, cursor, center - half);
-    landmarkBox(grp, glass, faceX + 0.05, center, windowZ, 0.04, half * 2 - 0.08, b - a - 0.08);
-    for (const z of [a + 0.02, windowZ, b - 0.02]) {
-      landmarkBox(grp, frame, faceX + 0.05, center, z, 0.11, half * 2 - 0.08, 0.04);
+    const sill = isMiddle ? y + 0.42 : y + 1 - half;
+    const head = isMiddle ? Math.min(y + 1.84, SANYA_TEACHING.stairTopY - 0.14) : y + 1 + half;
+    const center = (sill + head) / 2, innerH = head - sill - 0.08, innerW = b - a - 0.08;
+    pier(a, b, cursor, sill);
+    cursor = head;
+    for (const z of [a + 0.02, b - 0.02]) {
+      landmarkBox(grp, frame, faceX + 0.05, center, z, 0.11, innerH, 0.04);
     }
-    for (const h of [center - half + 0.02, center + half - 0.02]) {
-      landmarkBox(grp, frame, faceX + 0.05, h, windowZ, 0.11, 0.04, b - a);
+    for (const h of [sill + 0.02, head - 0.02]) {
+      landmarkBox(grp, frame, faceX + 0.05, h, winZ, 0.11, 0.04, b - a);
     }
-    cursor = center + half;
+    if (!isMiddle) {
+      landmarkBox(grp, glass, faceX + 0.05, center, winZ, 0.04, innerH, innerW);
+      landmarkBox(grp, frame, faceX + 0.05, center, winZ, 0.11, innerH, 0.04);
+      continue;
+    }
+
+    // 中梯真洞：玻璃嵌入框槽 5mm，亮子横梃下方才分双扇，背后不补墙。
+    const split = sill + (head - sill) * 2 / 3;
+    const lower = sill + 0.04, upper = split - 0.024;
+    const pane = (items, low, high) => items.push({
+      position: [faceX + 0.01, (low + high) / 2, winZ],
+      scale: [0.016, high - low + 0.01, innerW + 0.01],
+    });
+    pane(transoms, split + 0.024, head - 0.04);
+    pane(sliders, lower, upper);
+    landmarkBox(grp, wall, faceX + 0.075, split, winZ, 0.16, 0.048, innerW);
+    landmarkBox(grp, frame, faceX + 0.05, (lower + upper) / 2, winZ, 0.11, upper - lower, 0.032);
+    landmarkBox(grp, wall, faceX + 0.16, sill + 0.005, winZ, 0.15, 0.06, b - a + 0.12);
+    landmarkBox(grp, frame, faceX + 0.13, lower + 0.015, winZ, 0.07, 0.03, innerW);
+    for (let i = 1; i <= 6; i++) {
+      const z = a + 0.04 + innerW * i / 7;
+      landmarkBox(grp, frame, faceX + 0.14, (lower + 0.03 + upper) / 2, z,
+        0.022, upper - lower - 0.03, 0.022);
+    }
   }
   pier(a, b, cursor, top);
+  // 透明件不参与普通方盒合批；上下两种玻璃各用一批实例。
+  if (isMiddle) {
+    const unit = new THREE.BoxGeometry();
+    for (const [name, panes, color, opacity] of [
+      ['Teaching_StairTransoms', transoms, 0x506473, 0.72],
+      ['Teaching_StairSliders', sliders, 0x9dbeb7, 0.48],
+    ]) {
+      const mat = makeMat({ color, roughness: 0.78, transparent: true, opacity, depthWrite: false });
+      mat.userData._isWindowGlass = true;
+      addInstancedBatch(grp, name, unit, mat, panes);
+    }
+  }
 }
 
 function buildCampusSignageAndAC(parent, palette, { addCollider }) {
@@ -5887,17 +5940,18 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   // A. 西侧教学楼东北端 7 层标志性立面（x = -44.5, z ∈ [-46.0, -28.0]，1:1 复刻小张红框实拍！）
   //   三段式非对称构图（自南向北 / 图中自左向右）：
   //   - 左列 (z = -30.0): 纯白实墙 + 1F 敞开口 + 2F–7F 竖直单列方形浅青绿窗
-  //   - 中段 (z = -34.8): 1–2F 浅灰花岗岩门楼（1F 门洞 + 金字「教学楼」+ 2F 弧顶拱窗 + 叠级灰石门楣）+ 3–6F 贯通双浅灰花岗岩大竖柱夹深凹白栏杆格栅走廊 + 7F 开放退进檐廊
+  //   - 中段 (z = -34.8): 1–2F 浅灰花岗岩门楼、金字与矩形格栅窗，3–6F 双柱夹白栏杆走廊，7F 开放退进檐廊
   //   - 右段 (z ∈ [-46.0, -37.6]): 整片无窗雪白大实墙 + 竖排暗红大字「厚德博学  求实创新」
   const pureWhiteWallMat = makeMat({ color: 0xf5f7fa, roughness: 0.84 });
   const graniteColumnMat = makeMat({ color: 0xc2c8d0, roughness: 0.86 });
   const darkEntryMat = makeMat({ color: 0x262c34, roughness: 0.90 });
   const grilleMat = makeMat({ color: 0x3b444c, roughness: 0.65, metalness: 0.3 });
+  const stairFrame = makeMat({ color: 0xd0d7de, roughness: 0.55, metalness: 0.18 });
 
   // 2–7F 保留整面纯白底墙；1F 只保留北段校训墙，下方门楼区让出真实门洞。
   const neFaceX = -44.42;
   addTeachingStairWindows(grp, SANYA_TEACHING.northStair, neFaceX, -46.0, -28.0, 20.30,
-    pureWhiteWallMat, palette.glassMatte, grilleMat);
+    pureWhiteWallMat, palette.glassMatte, stairFrame);
   const neNorthLowerFace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.95, 8.8), pureWhiteWallMat);
   neNorthLowerFace.position.set(neFaceX, 2.575, -41.6);
   neNorthLowerFace.receiveShadow = true;
@@ -5929,7 +5983,7 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   grp.add(mottoMesh);
 
 
-  // 中段（巨柱拱门核心段 z = -34.8）：1–2F 浅灰花岗岩门楼 + 2F 弧顶拱窗 + 3–6F 双花岗岩大竖柱夹格栅走廊！
+  // 中段：2F 矩形采光窗与 3–6F 格栅走廊共用门楼中轴。
   const coreZ = -34.8;
   // 两侧贯通 1–6F 粗壮浅灰花岗岩大竖柱（底部 1–2F 更粗厚，3–6F 挺拔直冲 6F 顶！）
   for (const dz of [-2.35, 2.35]) {
@@ -5949,20 +6003,57 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   portalSubBeam.position.set(neFaceX + 0.26, baseY + 6.50, coreZ);
   grp.add(portalCornice, portalSubBeam);
 
-  // 两扇 1F 门洞上方保留金字与 2F 微拱顶黑格栅窗，不放实心假门板。
-  const neArchWin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.10, 3.10), darkEntryMat);
-  neArchWin.position.set(neFaceX + 0.12, 5.83, coreZ);
-  // 微拱窗拱顶弧线框
-  const archTopBar = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.58, 0.16, 14, 1, false, 0, Math.PI), graniteColumnMat);
-  archTopBar.rotation.z = -Math.PI * 0.5;
-  archTopBar.scale.set(0.32, 1.0, 1.0);
-  archTopBar.position.set(neFaceX + 0.16, 6.28, coreZ);
-  grp.add(neArchWin, archTopBar);
-  for (let gx = -1.1; gx <= 1.1; gx += 0.55) {
-    const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.45, 0.06), pureWhiteWallMat);
-    vbar.position.set(neFaceX + 0.22, 5.83, coreZ + gx);
-    grp.add(vbar);
-  }
+  const corridorShade = makeMat({ color: 0x46525c, roughness: 0.88 });
+  const corridorGlass = makeMat({ color: 0x99b5ae, roughness: 0.78 });
+  corridorGlass.userData._isWindowGlass = true;
+  const silver = makeMat({ color: 0xd6dde4, roughness: 0.55, metalness: 0.18 });
+  // 局部坐标：向东出墙、相对门楼中轴的偏移、构件下沿和上沿。整列共用材质合批。
+  const corridorWindow = (bottom, width, railH, grilleH) => {
+    const foot = bottom + railH, top = foot + grilleH;
+    const part = (mat, out, dz, low, high, depth, span) =>
+      landmarkBox(grp, mat, neFaceX + out, (low + high) / 2, coreZ + dz, depth, high - low, span);
+    // 墙皮外沿为 +0.09，背板前表面为 +0.13。内扇滑到外扇后方，留出中梃和侧边暗槽。
+    part(corridorShade, 0.08, 0, bottom, top, 0.10, width);
+    const low = bottom + (railH ? 0.38 : 0.09), high = top - 0.13;
+    const sashW = width / 2 - 0.15;
+    for (const [out, left] of [[0.27, -sashW], [0.17, -0.32]]) {
+      const mid = left + sashW / 2;
+      part(corridorGlass, out, mid, low + 0.04, high - 0.04, 0.014, sashW - 0.08);
+      for (const dz of [left + 0.02, left + sashW - 0.02]) {
+        part(stairFrame, out + 0.05, dz, low + 0.04, high - 0.04, 0.024, 0.04);
+      }
+      for (const y of [low, high - 0.04]) {
+        part(stairFrame, out + 0.05, mid, y, y + 0.04, 0.024, sashW);
+      }
+    }
+
+    // 白色扶手和底梁之间留空，十根立柱后面仍能看到窗下阴影。
+    if (railH) {
+      part(pureWhiteWallMat, 0.38, 0, bottom, bottom + 0.09, 0.07, width);
+      part(pureWhiteWallMat, 0.38, 0, foot - 0.075, foot, 0.07, width);
+      for (let i = 0; i < 10; i++) {
+        const dz = width * ((i + 0.5) / 10 - 0.5);
+        part(pureWhiteWallMat, 0.38, dz, bottom + 0.09, foot - 0.075, 0.046, 0.052);
+      }
+    }
+
+    // 2F 门楣下沿在 6.375m，顶框上方 45mm 收入门楣，露出的框宽与楼上相同。
+    const rim = 0.04, clearW = width - 2 * rim;
+    const gridLow = foot + rim, gridHigh = top - rim - (railH ? 0 : 0.045);
+    part(silver, 0.42, 0, foot, gridLow, 0.036, width);
+    part(silver, 0.42, 0, gridHigh, top, 0.036, width);
+    for (const side of [-1, 1]) {
+      part(silver, 0.42, side * (width - rim) / 2, gridLow, gridHigh, 0.036, rim);
+    }
+    for (let i = 1; i <= 12; i++) {
+      part(silver, 0.42, clearW * (i / 13 - 0.5), gridLow, gridHigh, 0.022, 0.023);
+    }
+    for (let i = 1; i <= 2; i++) {
+      const y = gridLow + (gridHigh - gridLow) * i / 3;
+      part(silver, 0.452, 0, y - 0.014, y + 0.014, 0.044, clearW);
+    }
+  };
+  corridorWindow(5.30, 2.86, 0, 1.12);
   // 两处教学楼共用透明金字。深金侧边与高光表现字厚，单面朝东，不生成背板。
   const teachingGold = makeSignDataTexture(576, 128, (ctx, w, h) => {
     ctx.font = '700 92px "Microsoft YaHei", "Noto Sans SC", sans-serif';
@@ -5990,19 +6081,10 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
       pillarZ - 0.74, pillarZ + 0.74);
   }
 
-  // 3–6F 双柱之间的 4 层深凹白栏杆格栅走廊洞
+  // 3–6F 沿用原走廊中线，两侧各距上段石柱内缘 0.17m。
   for (let fl = 0; fl < 4; fl++) {
     const cy = baseY + 8.65 + fl * 3.15;
-    const cav = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.28, 3.30), darkEntryMat);
-    cav.position.set(neFaceX + 0.12, cy, coreZ);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.82, 3.34), pureWhiteWallMat);
-    rail.position.set(neFaceX + 0.16, cy - 0.75, coreZ);
-    grp.add(cav, rail);
-    for (let bar = 0; bar < 2; bar++) {
-      const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 3.24), grilleMat);
-      hbar.position.set(neFaceX + 0.22, cy + 0.10 + bar * 0.48, coreZ);
-      grp.add(hbar);
-    }
+    corridorWindow(cy - 1.11, 3.18, 0.86, 1.36);
   }
   // 7F 顶层双柱上方退进开放檐廊凹口 + 北侧横长顶窗（还原红框最顶部 7 层！）
   const ne7Loggia = new THREE.Mesh(new THREE.BoxGeometry(0.20, 1.95, 4.4), darkEntryMat);
@@ -6014,11 +6096,11 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   // B. 教学楼东立面（含拐角与大树背后段）1:1 实景纯白立体造型（精准还原小张红圈 1 & 红圈 2 & 红框左侧！）
   //   - 通体纯白平滑外墙面覆盖整个操场侧东立面 (x = -48.46, z = -27.8 .. -7.2)
   //   - 大树背后段：二层两扇真窗与首层对齐，三至六层仍为原窗列。
-  //   - 南跨：区域②敞口上方透明金字，二层以上保留方形绿窗
+  //   - 南跨：区域②敞口上方透明金字，二层以上为带亮子和防盗栏的推拉窗
   //   - 北跨：二层展廊真开窗，三层以上保留原护栏与防护格栅
   const hallWindow = TEACHING_HALL_WINDOW;
   addTeachingStairWindows(grp, SANYA_TEACHING.middleStair, -48.46, -27.8, -7.2, 20.20,
-    pureWhiteWallMat, palette.glassMatte, grilleMat, [hallWindow, ...TEACHING_EAST_WINDOWS_2F]);
+    pureWhiteWallMat, palette.glassMatte, stairFrame, [hallWindow, ...TEACHING_EAST_WINDOWS_2F]);
 
   // 二层真窗已在室内建模，仅保留三至六层的外立面窗。
   const cvY = 4.72, cvHeight = 1.05, cvZ = -21.6, cvWidth = 4.2;
@@ -6037,22 +6119,35 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   // 中楼梯钢门框上方的无底板金字。
   addNoticeFace(grp, teachingSign, -48.345, 4.78, -9.8, 3.42, 0.72, Math.PI / 2);
 
-  // 北跨：仅三至五层沿用原走廊造型。
+  // 北跨三至五层：错轨推拉窗、镂空白栏杆和银灰防盗网，避开二层展廊窗洞。
+  const eastFaceX = -48.46, bayW = 4.36;
+  const bayPart = (mat, out, dz, low, high, depth, span) =>
+    landmarkBox(grp, mat, eastFaceX + out, (low + high) / 2, -14.8 + dz, depth, high - low, span);
+  const bayFrame = (mat, out, mid, low, high, depth, span) => {
+    for (const y of [low, high - 0.04]) bayPart(mat, out, mid, y, y + 0.04, depth, span);
+    for (const side of [-1, 1]) bayPart(mat, out, mid + side * (span - 0.04) / 2, low + 0.04, high - 0.04, depth, 0.04);
+  };
   for (let fl = 1; fl < 4; fl++) {
     const cy = baseY + 5.75 + fl * 3.35;
-    // 三层背板、栏板下沿原先分别伸入二层窗洞 15mm、45mm；背板再退 2cm 避免与栏板底共面。
     const cavBottom = Math.max(hallWindow.head + 0.02, cy - 1.175), cavTop = cy + 1.175;
-    const cav = new THREE.Mesh(new THREE.BoxGeometry(0.14, cavTop - cavBottom, 4.40), darkEntryMat);
-    cav.position.set(-48.32, (cavBottom + cavTop) / 2, -14.8);
-    // 下部白栏杆 + 上部横竖金属防护格栅条
-    const railBottom = Math.max(hallWindow.head, cy - 1.205), railTop = cy - 0.355;
-    const lowerRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, railTop - railBottom, 4.44), pureWhiteWallMat);
-    lowerRail.position.set(-48.28, (railBottom + railTop) / 2, -14.8);
-    grp.add(cav, lowerRail);
-    for (let bar = 0; bar < 3; bar++) {
-      const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 4.36), grilleMat);
-      hbar.position.set(-48.24, cy - 0.15 + bar * 0.48, -14.8);
-      grp.add(hbar);
+    const railH = Math.min(0.84, (cavTop - cavBottom) * 0.38), railTop = cavBottom + railH;
+    const sashW = bayW / 2 - 0.15, low = cavBottom + 0.38, high = cavTop - 0.13;
+    bayPart(corridorShade, 0.12, 0, cavBottom, cavTop, 0.04, bayW);
+    for (const [out, mid] of [[0.245, -sashW / 2], [0.18, sashW / 2 - 0.32]]) {
+      bayPart(corridorGlass, out, mid, low + 0.04, high - 0.04, 0.014, sashW - 0.08);
+      bayFrame(stairFrame, out + 0.035, mid, low, high, 0.024, sashW);
+    }
+    bayPart(pureWhiteWallMat, 0.34, 0, cavBottom, cavBottom + 0.09, 0.05, bayW);
+    bayPart(pureWhiteWallMat, 0.34, 0, railTop - 0.075, railTop, 0.05, bayW);
+    for (let i = 0; i < 12; i++) {
+      bayPart(pureWhiteWallMat, 0.34, bayW * ((i + 0.5) / 12 - 0.5), cavBottom + 0.09, railTop - 0.075, 0.046, 0.052);
+    }
+    const gridLow = railTop + 0.04, gridHigh = cavTop - 0.04, clearW = bayW - 0.08;
+    bayFrame(silver, 0.38, 0, railTop, cavTop, 0.028, bayW);
+    for (let i = 1; i <= 15; i++) bayPart(silver, 0.38, clearW * (i / 16 - 0.5), gridLow, gridHigh, 0.022, 0.023);
+    for (let i = 1; i <= 2; i++) {
+      const y = gridLow + (gridHigh - gridLow) * i / 3;
+      bayPart(silver, 0.41, 0, y - 0.014, y + 0.014, 0.044, clearW);
     }
   }
 
@@ -6074,7 +6169,7 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
     mesh.rotation.y = rotY;
     grp.add(mesh);
   };
-  makeLabelBoard('宿  舍  楼', 4.6, 1.02, -46.0,  4.45, 32.26, Math.PI);
+  makeLabelBoard('宿  舍  楼', 4.6, 1.02, -42.0,  4.45, 32.26, Math.PI);
 
   // C. 教学楼东口北侧红黄社会主义核心价值观文化牌（还原图 2/8/9！）
   const cvTex = makeSignDataTexture(512, 128, (ctx, w, h) => {
@@ -6104,22 +6199,22 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
 
   // E. 教学楼 / 综合楼 / 宿舍楼白色空调外机轻量化 InstancedMesh 阵列（零性能负担，海南校园实景灵魂！）
   const acSpecs = [];
-  // 综合楼北/南窗下
+  // 综合楼南窗下：按序号取位，避免累计浮点误差漏掉 X=10 的末台。
   for (let fl = 0; fl < 4; fl++) {
     const y = 6.95 + fl * 3.35;
-    for (let x = -36; x <= -8; x += 4.6) {
-      acSpecs.push({ x, y, z: 13.42, rotY: 0 });
+    for (let i = 0; i <= 10; i++) {
+      acSpecs.push({ x: -36 + i * 4.6, y, z: 13.42, rotY: 0 });
     }
     // 穿楼门洞南侧绿窗旁空调机（图 3 实拍！）
     for (const x of [-46.4, -44.0, -41.6]) {
       acSpecs.push({ x, y, z: 13.42, rotY: 0 });
     }
   }
-  // 西侧教学楼东立面（朝操场与大树）
+  // 教学楼东立面：保留北侧教室外机，所有楼层避开中梯门洞上方的窗列。
   for (let fl = 0; fl < 4; fl++) {
     const y = 6.95 + fl * 3.35;
-    for (let z = -25; z <= -10; z += 4.8) {
-      if (fl === 0 && z > -16.8 && z < -11.2) continue;
+    for (let z = -25; z <= -12.0; z += 4.8) {
+      if (z > -16.8 && z < -11.2) continue;
       acSpecs.push({ x: -48.32, y, z, rotY: Math.PI * 0.5 });
     }
   }
@@ -6127,7 +6222,7 @@ function buildCampusSignageAndAC(parent, palette, { addCollider }) {
   // 宿舍楼北立面阳台下（图 13 密布白空调！）
   for (let fl = 0; fl < 5; fl++) {
     const y = 4.15 + fl * 3.15;
-    for (const x of [-47.5, -43.0, -34.2, -32.2, -26.5, -20.5, -14.8, -12.8, -4.5, -0.5]) {
+    for (const x of [-43.5, -39.0, -30.2, -28.2, -22.5, -16.5, -10.8, -8.8, -0.5, 3.5]) {
       acSpecs.push({ x, y, z: 32.26, rotY: Math.PI });
     }
   }
@@ -6551,30 +6646,30 @@ function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
 
   // C. 校园与东南校外建筑之间的隔离围墙（确保玩家不会误入“不是四中的建筑”）
   const eastDivWall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.4, 54.0), wallMat);
-  eastDivWall.position.set(9.2, baseY + 1.2, 11.0);
+  eastDivWall.position.set(15.6, baseY + 1.2, 11.0);
   eastDivWall.castShadow = true;
   grp.add(eastDivWall);
-  addCollider?.(8.8, 9.6, -16.0, 38.0);
+  addCollider?.(15.2, 16.0, -16.0, 38.0);
 
-  const trackSouthWall = new THREE.Mesh(new THREE.BoxGeometry(52.0, 2.2, 0.42), wallMat);
-  trackSouthWall.position.set(35.0, baseY + 1.1, -17.0);
+  const trackSouthWall = new THREE.Mesh(new THREE.BoxGeometry(45.6, 2.2, 0.42), wallMat);
+  trackSouthWall.position.set(38.2, baseY + 1.1, -17.0);
   trackSouthWall.castShadow = true;
   grp.add(trackSouthWall);
-  addCollider?.(9.0, 61.0, -17.4, -16.6);
+  addCollider?.(15.4, 61.0, -17.4, -16.6);
 
   // D. 东南侧校外建筑（严格遵循 Workflow v4.2 Redline #5：校外仅作极简中性灰体块封边，零装饰零植被）
   const offcampusMat = makeMat({ color: 0xd0d4da, roughness: 0.92, metalness: 0.0 });
   const offcampusTopMat = makeMat({ color: 0xbfc5cd, roughness: 0.94, metalness: 0.0 });
-  const offMain = new THREE.Mesh(new THREE.BoxGeometry(46.0, 28.0, 49.0), offcampusMat);
+  const offMain = new THREE.Mesh(new THREE.BoxGeometry(40.5, 28.0, 49.0), offcampusMat);
   offMain.name = 'Offcampus_SE_NeutralMassing';
-  offMain.position.set(34.0, baseY + 14.0, 11.5);
+  offMain.position.set(37.25, baseY + 14.0, 11.5);
   offMain.castShadow = true;
   offMain.receiveShadow = true;
   grp.add(offMain);
-  const offCrown = new THREE.Mesh(new THREE.BoxGeometry(46.4, 0.8, 49.4), offcampusTopMat);
-  offCrown.position.set(34.0, baseY + 28.4, 11.5);
+  const offCrown = new THREE.Mesh(new THREE.BoxGeometry(40.9, 0.8, 49.4), offcampusTopMat);
+  offCrown.position.set(37.25, baseY + 28.4, 11.5);
   grp.add(offCrown);
-  addCollider?.(10.5, 57.5, -13.5, 36.5);
+  addCollider?.(17.0, 57.5, -13.5, 36.5);
 }
 
 export function buildSanyaSizhongBuildings(parent, { addCollider } = {}) {

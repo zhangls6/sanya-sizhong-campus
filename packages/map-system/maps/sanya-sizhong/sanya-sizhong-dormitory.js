@@ -2,19 +2,22 @@
  * 三亚四中宿舍楼的共享平面与楼层高度定义。
  * 建筑几何和角色地面采样共用这里的数值，避免楼梯与楼板错层。
  */
+const DORM_SHIFT_X = 4.0;
+
 export const SANYA_DORMITORY = Object.freeze({
-  minX: -51.4,
-  maxX: 4.4,
+  shiftX: DORM_SHIFT_X,
+  minX: -47.4,
+  maxX: 8.4,
   minZ: 32.4,
   maxZ: 46.6,
   groundY: 0.10,
   baseY: 0.85,
   floorYs: Object.freeze([0.85, 3.95, 7.05, 10.15, 13.25, 16.35]),
   entrances: Object.freeze([
-    Object.freeze({ id: 'west', minX: -50.6, maxX: -46.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
-    Object.freeze({ id: 'east', minX: -9.0, maxX: -5.2, stepStartZ: 30.70, stepEndZ: 32.40 }),
+    Object.freeze({ id: 'west', minX: -46.6, maxX: -42.8, stepStartZ: 30.70, stepEndZ: 32.40 }),
+    Object.freeze({ id: 'east', minX: -5.0, maxX: -1.2, stepStartZ: 30.70, stepEndZ: 32.40 }),
   ]),
-  stairXs: Object.freeze([-39.4, -6.95]),
+  stairXs: Object.freeze([-35.4, -2.95]),
   roomWallZ: 35.45,
   stairNorthZ: 35.40,
   stairLandingZ: 40.80,

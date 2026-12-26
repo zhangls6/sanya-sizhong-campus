@@ -3,7 +3,7 @@
  *
  * 严格对照 25 张校内实景照片与锁定正射卫星图彻底重构：
  *   - 西侧 `教学楼`：统一等高 6 层连体大楼（彻底消除 5 栋高低割裂与尖屋顶互撞），1–2 层浅灰花岗岩巨柱基座 + 3–6 层纯白外廊与翡翠青绿教室窗（`green_teal`）
- *   - 中央 `综合楼`：6 层主体（东端 5 层退台），南北 1–2 层通高浅灰花岗岩巨柱廊，西端底层留出南北贯通可穿行大门洞（于 `sanya-sizhong-buildings.js` 精雕架空连体楼段）
+ *   - 中央 `综合楼`：6 层等高主体，南北 1–2 层通高浅灰花岗岩巨柱廊，西端底层留出南北贯通可穿行大门洞（于 `sanya-sizhong-buildings.js` 精雕架空连体楼段）
  *   - 南侧 `宿舍楼`：6 层纯白等高主体，配合 `sanya-sizhong-buildings.js` 叠加 7 层中轴楼梯凉亭塔、4 列外挑半圆形阳台与底层绿植/篮球文化墙
  *   - 与 `specs/blueprints/*.blueprint.json` 100% 一一同步
  */
@@ -35,16 +35,16 @@ export const CENTER_TEACHING_BLUEPRINT = {
   wings: [
     {
       id: 'center_teaching_main',
-      offsetX: 0,
+      offsetX: 8.25,
       offsetZ: 0,
-      width: 35.0,
+      width: 51.5,
       depth: 20.0,
       floors: 4,
       floorH: 3.35,
       facades: {
         north: {
           style: 'colonnade_upper_bays',
-          bays: 8,
+          bays: 12,
           mullionsPerBay: 2,
           colonnadeDepth: 2.1,
           evidenceTier: 'L1',
@@ -52,7 +52,7 @@ export const CENTER_TEACHING_BLUEPRINT = {
         },
         south: {
           style: 'colonnade_upper_bays',
-          bays: 8,
+          bays: 12,
           mullionsPerBay: 2,
           colonnadeDepth: 2.0,
           evidenceTier: 'L1',
@@ -64,40 +64,6 @@ export const CENTER_TEACHING_BLUEPRINT = {
       roof: {
         style: 'hollow_parapet',
         parapetH: 0.72,
-      },
-    },
-    {
-      id: 'center_teaching_east_annex',
-      offsetX: 21.6,
-      offsetZ: -0.1,
-      width: 8.0,
-      depth: 19.0,
-      floors: 3,
-      floorH: 3.35,
-      facades: {
-        north: {
-          style: 'colonnade_upper_bays',
-          bays: 2,
-          mullionsPerBay: 2,
-          colonnadeDepth: 1.8,
-          evidenceTier: 'L1',
-          evidenceRef: 'packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#center_east_north',
-        },
-        south: {
-          style: 'colonnade_upper_bays',
-          bays: 2,
-          mullionsPerBay: 2,
-          colonnadeDepth: 1.8,
-          evidenceTier: 'L1',
-          evidenceRef: 'packages/map-system/maps/sanya-sizhong/specs/basemap_orthophoto.png#center_east_south',
-        },
-        east: { style: 'recessed_bays', bays: 4, mullionsPerBay: 2, evidenceTier: 'L2' },
-        west: { style: 'recessed_bays', bays: 4, mullionsPerBay: 2, evidenceTier: 'L2' },
-      },
-      roof: {
-        style: 'hollow_parapet',
-        parapetH: 0.72,
-        serviceCores: [{ cx: 0, cz: 0, w: 3.2, d: 4.0, h: 1.5 }],
       },
     },
   ],
@@ -177,7 +143,7 @@ export const SOUTH_DORM_BLUEPRINT = {
     stoneAshlar: '0xdce1e8',
   },
   footprint: {
-    cx: -23.5,
+    cx: -19.5,
     cz: 39.5,
     baseY: 0.10,
     plinthH: 3.60,
