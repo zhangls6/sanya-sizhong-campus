@@ -33,8 +33,9 @@ export function buildComplexRetreatSign(parent) {
   const bronze = new THREE.MeshStandardMaterial({ color: 0x74451f, roughness: 0.72, metalness: 0.16 });
   gold.userData._disposableCampusMat = bronze.userData._disposableCampusMat = true;
 
-  // 面向北侧时读者右手为 -X；正面在局部 -Z，绕 Y 正转使字面略朝西侧门厅。
+  // 从北侧仰看，读者右手为 -X；字面平行于退台边梁，正面朝 -Z。
   const unit = 0.00468, beamZ = -2.36, depth = 0.040;
+  const letterX = [-41.4, -43.5, -45.6];
   const points = xy => Array.from({ length: xy.length / 2 }, (_, i) =>
     new THREE.Vector2((50 - xy[2 * i]) * unit, (50 - xy[2 * i + 1]) * unit));
   const anchors = [];
@@ -58,8 +59,7 @@ export function buildComplexRetreatSign(parent) {
     geometry.addGroup(indices[0].length, indices[1].length, 1);
     const letter = new THREE.Mesh(geometry, [gold, bronze]);
     letter.name = group.name + '_' + char;
-    letter.position.set(-34 - 2 * i, 4.80, beamZ - 0.14);
-    letter.rotation.y = Math.PI / 10;
+    letter.position.set(letterX[i], 4.80, beamZ - 0.14);
     letter.castShadow = true;
     group.add(letter);
     letter.updateMatrix();
@@ -68,12 +68,13 @@ export function buildComplexRetreatSign(parent) {
     }
   }
 
-  // 每个独立笔画由一根开口铜脚接到梁面，根部没有与梁面重合的端盖。
+  // 开口铜脚从笔画背面插入梁内 2cm，根部没有与梁面重合的端盖。
+  const pinEndZ = beamZ + 0.02;
   const pins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 8, 1, true), bronze, anchors.length);
   pins.name = group.name + '_Pins';
   anchors.forEach(({ x, y, z }, i) => {
     const matrix = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-    matrix.scale(new THREE.Vector3(1, beamZ - z, 1)).setPosition(x, y, (z + beamZ) / 2);
+    matrix.scale(new THREE.Vector3(1, pinEndZ - z, 1)).setPosition(x, y, (z + pinEndZ) / 2);
     pins.setMatrixAt(i, matrix);
   });
   group.add(pins);

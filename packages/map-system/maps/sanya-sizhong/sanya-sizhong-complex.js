@@ -13,7 +13,7 @@ const podium = Object.freeze({
   baseY: groundY, deckY, deckH: deckY - groundY,
   steps: 5, stepRun: 2.10, stepMinZ: -8.95, stepMaxZ: -7.25,
 });
-const podiumIndoorSteps = Object.freeze({ steps: 3, stepRun: 0.96, stepMinZ: -5.40, stepMaxZ: -1.20 });
+const podiumIndoorSteps = Object.freeze({ steps: 3, stepRun: 0.84, stepMinZ: -4.80, stepMaxZ: -3.00 });
 
 /** 综合楼的平面、楼层、梯井与室外台阶供几何、碰撞和地面采样共用。 */
 export const SANYA_COMPLEX = Object.freeze({
@@ -34,23 +34,23 @@ export const SANYA_COMPLEX = Object.freeze({
   corridor2F: Object.freeze({ minX, maxX: corridorMaxX, minZ: northCorridorZ, maxZ: 2.2 }),
   // 由西向东：穿楼门厅党建墙在 -X 侧，国旗台东侧在 +X 侧。
   rooms: Object.freeze({
-    deyu: Object.freeze({ minX: -39.4, maxX: -33.2, minZ: southCorridorZ, maxZ: 13.0, label: '德育室' }),
-    peOffice: Object.freeze({ minX: -33.2, maxX: -26.4, minZ: southCorridorZ, maxZ: 13.0, label: '体育办公室' }),
+    deyu: Object.freeze({ minX: -39.4, maxX: -33.6, minZ: southCorridorZ, maxZ: 13.0, label: '德育室' }),
+    peOffice: Object.freeze({ minX: -33.6, maxX: -27.8, minZ: southCorridorZ, maxZ: 13.0, label: '体育办公室' }),
     westStair: Object.freeze({
-      minX: -26.4, maxX: -21.2, minZ: southCorridorZ, maxZ: 13.0,
+      minX: -27.8, maxX: -22.6, minZ: southCorridorZ, maxZ: 13.0,
       entryZ: 2.8, upperZ: 9.2, landingMaxZ: 12.6,
-      westRunX: Object.freeze([-26.0, -23.9]), eastRunX: Object.freeze([-23.7, -21.6]),
+      westRunX: Object.freeze([-27.4, -25.3]), eastRunX: Object.freeze([-25.1, -23.0]),
     }),
-    dance: Object.freeze({ minX: -21.2, maxX: -12.4, minZ: southCorridorZ, maxZ: 13.0, label: '舞蹈室' }),
-    library: Object.freeze({ minX: -12.4, maxX: -2.4, minZ: southCorridorZ, maxZ: 13.0, label: '图书馆' }),
+    dance: Object.freeze({ minX: -22.6, maxX: -9.8, minZ: southCorridorZ, maxZ: 13.0, label: '舞蹈室' }),
+    library: Object.freeze({ minX: -9.8, maxX: 3.0, minZ: southCorridorZ, maxZ: 13.0, label: '图书馆' }),
     eastStair: Object.freeze({
-      minX: -2.4, maxX: 2.8, minZ: southCorridorZ, maxZ: 13.0,
+      minX: 3.0, maxX: 8.2, minZ: southCorridorZ, maxZ: 13.0,
       entryZ: 2.8, upperZ: 9.2, landingMaxZ: 12.6,
-      westRunX: Object.freeze([-2.0, 0.1]), eastRunX: Object.freeze([0.3, 2.4]),
+      westRunX: Object.freeze([3.4, 5.5]), eastRunX: Object.freeze([5.7, 7.8]),
     }),
-    mensRestroom: Object.freeze({ minX: 2.8, maxX: corridorMaxX, minZ: southCorridorZ, maxZ: 13.0, label: '男厕' }),
+    mensRestroom: Object.freeze({ minX: 8.2, maxX: corridorMaxX, minZ: southCorridorZ, maxZ: 13.0, label: '男厕' }),
   }),
-  womensRestroom: Object.freeze({ minX: corridorMaxX, maxX: 14.5, minZ: northCorridorZ, maxZ: 2.8, label: '女厕' }),
+  womensRestroom: Object.freeze({ minX: corridorMaxX, maxX: 15.5, minZ: northCorridorZ, maxZ: 9.4, label: '女厕' }),
   eastNorthSteps: Object.freeze({ minX: 7.0, maxX: 11.6, innerZ: minZ, outerZ: -9.5, steps: 9 }),
 });
 

@@ -107,7 +107,7 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
     }
   }
 
-  // 两个梯口的实墙分别止于 X=-25.6 与始于 X=2，箱、桶均落在门洞外。
+  // 西梯西侧、东梯东侧分别留出连续实墙，箱、桶避开门窗和梯口。
   const fire = gatewaySign(256, 320, (ctx, w, h, text) => {
     ctx.fillStyle = '#ad2828';
     ctx.fillRect(0, 0, w, h);
@@ -133,19 +133,19 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
       text(i ? '厨余垃圾' : '可回收物', u, 253, 33, '#fffdf6');
     }
   });
-  for (const x of [-26.69, 2.40]) {
+  for (const x of [-28.19, 7.74]) {
     box(0xc5362c, x, 1.26, roomWallZ - 0.125, 0.60, 0.80, 0.19);
     face('Hydrant', fire, x, 1.26, roomWallZ - 0.247, 0.54, 0.73, north);
     frame(steel, x - 0.219, 1.26, roomWallZ - 0.278, 0.028, 0.125, 0.06);
     block(x, roomWallZ - 0.165, 0.6, 0.29);
-    const bx = x + 0.715;
+    const bx = x + 0.68;
     box(iron, bx, 0.365, roomWallZ - 0.24, 0.64, 0.73, 0.40);
     frame(steel, bx, 0.755, roomWallZ - 0.24, 0.68, 0.05, 0.44);
     face('SortingBins', waste, bx, 0.385, roomWallZ - 0.465, 0.60, 0.60, north);
     block(bx, roomWallZ - 0.25, 0.68, 0.46);
   }
 
-  // 门洞西侧 1.2m 实墙：艺术团竖幅、舞者剪影与上照灯檐。
+  // 门洞西侧 1.4m 实墙：艺术团竖幅、舞者剪影与上照灯檐。
   const poster = gatewaySign(360, 720, (ctx, w, h, text) => {
     ctx.fillStyle = '#fff0d7';
     ctx.fillRect(0, 0, w, h);
@@ -178,9 +178,9 @@ function furnishLoggia({ batch, box, frame, bulb, block, face, plaque, gatewaySi
     text('·', 180, 565, 50, '#bb724a');
     text('舞蹈排练室', 180, 631, 54, '#813144');
   });
-  plaque('DancePoster', poster, -20.6, 1.41, roomWallZ - 0.07, 0.82, 1.60, north, gold);
-  frame(walnut, -20.6, 2.42, roomWallZ - 0.155, 0.75, 0.08, 0.31);
-  bulb(0xffe6ab, -20.6, 2.331, roomWallZ - 0.195, 0.63, 0.098, 0.18);
+  plaque('DancePoster', poster, -21.9, 1.41, roomWallZ - 0.07, 0.82, 1.60, north, gold);
+  frame(walnut, -21.9, 2.42, roomWallZ - 0.155, 0.75, 0.08, 0.31);
+  bulb(0xffe6ab, -21.9, 2.331, roomWallZ - 0.195, 0.63, 0.098, 0.18);
 }
 
 // 镜面用哑光渐变模拟高窗散射，不使用环境贴图。
@@ -222,74 +222,74 @@ function furnishStudio(kit) {
       }
     }
   });
-  const boards = new THREE.BoxGeometry(8.5, deck, 10.63);
+  const boards = new THREE.BoxGeometry(12.5, deck, 10.63);
   boards.setIndex(Array.from(boards.index.array).filter(i => boards.attributes.normal.getY(i) >= 0));
   boards.clearGroups();
   const floor = new THREE.Mesh(boards, mapleFloor);
   floor.name = 'Complex_DanceFloor';
-  floor.position.set(-16.8, deck / 2, 7.565);
+  floor.position.set(-16.2, deck / 2, 7.565);
   floor.receiveShadow = true;
   root.add(floor);
 
   const mirror = mirrorPanels(kit, 'DanceMirrors');
   for (let i = 0; i < 4; i++) {
-    mirror(0xffffff, -21.02, deck + 1.145, 4.675 + 2.15 * i, 0.036, 2.15, 2.12);
+    mirror(0xffffff, -22.42, deck + 1.145, 4.675 + 2.15 * i, 0.036, 2.15, 2.12);
   }
-  for (let i = 0; i <= 4; i++) frame(steel, -21.02, deck + 1.145, 3.6 + 2.15 * i, 0.056, 2.15, 0.03);
-  for (const y of [0.055, 2.235]) frame(steel, -21.02, deck + y, 7.90, 0.056, 0.03, 8.63);
+  for (let i = 0; i <= 4; i++) frame(steel, -22.42, deck + 1.145, 3.6 + 2.15 * i, 0.056, 2.15, 0.03);
+  for (const y of [0.055, 2.235]) frame(steel, -22.42, deck + y, 7.90, 0.056, 0.03, 8.63);
   for (const y of [0.85, 1.08]) {
-    drum(oak, -20.66, deck + y, 7.9, 0.026, 8.64, 0.026, alongZ);
+    drum(oak, -22.06, deck + y, 7.9, 0.026, 8.64, 0.026, alongZ);
     for (const z of [3.6, 5.75, 7.9, 10.05, 12.2]) {
-      pipe(steel, -20.827, deck + y - 0.072, z, 0.014, 0.33, 0.014, alongX);
-      pipe(iron, -20.66, deck + y - 0.048, z, 0.015, 0.044, 0.015);
+      pipe(steel, -22.227, deck + y - 0.072, z, 0.014, 0.33, 0.014, alongX);
+      pipe(iron, -22.06, deck + y - 0.048, z, 0.015, 0.044, 0.015);
     }
   }
-  block(-20.86, 7.90, 0.50, 8.64);
+  block(-22.25, 7.90, 0.50, 8.64);
 
   // 设备靠东，音箱面向练习区。桌面上是带推子和旋钮的便携调音台。
   for (const z of [3.88, 6.42]) {
-    box(ink, -12.91, deck + 0.59, z, 0.52, 1.08, 0.50);
-    box(iron, -12.91, deck + 0.025, z, 0.59, 0.05, 0.54);
+    box(ink, -10.31, deck + 0.59, z, 0.52, 1.08, 0.50);
+    box(iron, -10.31, deck + 0.025, z, 0.59, 0.05, 0.54);
     for (const [y, r] of [[0.41, 0.202], [0.86, 0.117]]) {
-      pipe(iron, -13.19, deck + y, z, r, 0.04, r, alongX);
-      drum(0x15202a, -13.224, deck + y, z, r * 0.83, 0.028, r * 0.83, alongX);
-      drum(0x495662, -13.25, deck + y, z, r * 0.34, 0.024, r * 0.34, alongX);
+      pipe(iron, -10.59, deck + y, z, r, 0.04, r, alongX);
+      drum(0x15202a, -10.624, deck + y, z, r * 0.83, 0.028, r * 0.83, alongX);
+      drum(0x495662, -10.65, deck + y, z, r * 0.34, 0.024, r * 0.34, alongX);
     }
-    block(-12.94, z, 0.66, 0.56);
+    block(-10.34, z, 0.66, 0.56);
   }
-  table(kit, -13.00, 5.15, 0.74, 1.52, 0.77, deck);
-  box(ink, -13.02, deck + 0.82, 5.15, 0.50, 0.10, 0.96);
+  table(kit, -10.40, 5.15, 0.74, 1.52, 0.77, deck);
+  box(ink, -10.42, deck + 0.82, 5.15, 0.50, 0.10, 0.96);
   for (let i = 0; i < 8; i++) {
     const z = 4.80 + 0.10 * i;
-    box(steel, -13.12 + 0.034 * (i % 4), deck + 0.885, z, 0.036, 0.03, 0.063);
-    drum(i < 6 ? teal : 0xd45542, -12.90, deck + 0.89, z, 0.024, 0.04, 0.024);
+    box(steel, -10.52 + 0.034 * (i % 4), deck + 0.885, z, 0.036, 0.03, 0.063);
+    drum(i < 6 ? teal : 0xd45542, -10.30, deck + 0.89, z, 0.024, 0.04, 0.024);
   }
   const mats = [0x619d9d, 0x9994c4, 0xcb8077, 0xeec487];
   for (const dz of [-0.81, 0.81]) {
-    for (const dx of [-0.33, 0.33]) frame(iron, -13 + dx, deck + 0.685, 8.38 + dz, 0.04, 1.37, 0.04);
+    for (const dx of [-0.33, 0.33]) frame(iron, -10.4 + dx, deck + 0.685, 8.38 + dz, 0.04, 1.37, 0.04);
   }
   for (let tier = 0; tier < 3; tier++) {
     const y = deck + 0.12 + tier * 0.46;
-    frame(steel, -13, y, 8.38, 0.68, 0.04, 1.58);
+    frame(steel, -10.4, y, 8.38, 0.68, 0.04, 1.58);
     for (let i = 0; i < 4; i++) {
-      box(mats[(tier + i) % 4], -13, y + 0.062 + i * 0.084, 8.38, 0.61, 0.084, 1.46);
+      box(mats[(tier + i) % 4], -10.4, y + 0.062 + i * 0.084, 8.38, 0.61, 0.084, 1.46);
     }
   }
-  block(-13, 8.38, 0.70, 1.66);
+  block(-10.4, 8.38, 0.70, 1.66);
   // 斜腿在竖直方向的投影包含管材自身厚度，端点分别贴木地板和座板下皮。
   const tiltAngle = 0.67, seatBottom = 0.435;
   const legLength = (seatBottom - 0.032 * Math.sin(tiltAngle)) / Math.cos(tiltAngle);
   for (const z of [10.50, 11.58]) {
-    box(teal, -13.04, deck + 0.46, z, 0.45, 0.05, 0.45);
-    box(teal, -12.795, deck + 0.79, z, 0.046, 0.20, 0.45);
+    box(teal, -10.44, deck + 0.46, z, 0.45, 0.05, 0.45);
+    box(teal, -10.195, deck + 0.79, z, 0.046, 0.20, 0.45);
     for (const side of [-1, 1]) {
       for (const tilt of [-1, 1]) {
-        frame(steel, -13.04, deck + seatBottom / 2, z + side * (0.18 + tilt * 0.021), 0.032, legLength, 0.032,
+        frame(steel, -10.44, deck + seatBottom / 2, z + side * (0.18 + tilt * 0.021), 0.032, legLength, 0.032,
           [0, 0, tilt * tiltAngle]);
       }
-      frame(iron, -12.799, deck + 0.56, z + side * 0.18, 0.032, 0.26, 0.032);
+      frame(iron, -10.199, deck + 0.56, z + side * 0.18, 0.032, 0.26, 0.032);
     }
-    block(-13.02, z, 0.53, 0.46);
+    block(-10.42, z, 0.53, 0.46);
   }
 }
 
@@ -325,20 +325,20 @@ function monitor({ box, frame }, x, top, z, dir) {
 
 function furnishLibrary(kit) {
   const { batch, box, frame, pipe, bulb, block, plaque, lettering, gatewaySign } = kit;
-  // 借阅台两翼在 Z=4.16 对接，东端至左门扇空出 0.734m，访客从中轴靠近。
-  for (const [x, z, w, d] of [[-10.4, 3.88, 2.4, 0.56], [-11.32, 4.68, 0.56, 1.04]]) {
+  // 借阅台两翼在 Z=4.16 对接，东端至左门扇空出 0.914m，访客从中轴靠近。
+  for (const [x, z, w, d] of [[-6.58, 3.88, 2.4, 0.56], [-7.50, 4.68, 0.56, 1.04]]) {
     box(walnut, x, 0.055, z, w - 0.12, 0.11, d - 0.12);
     box(oak, x, 0.48, z, w - 0.05, 0.74, d - 0.05);
     box(birch, x, 0.89, z, w, 0.08, d);
     block(x, z, w, d);
   }
-  monitor(kit, -10.38, 0.93, 3.84, 1);
-  chair(kit, -10.38, 4.66, 1, teal);
-  box(iron, -9.77, 0.956, 3.96, 0.17, 0.052, 0.19);
-  pipe(iron, -9.77, 1.047, 3.96, 0.026, 0.13, 0.026);
-  box(ink, -9.77, 1.154, 3.96, 0.13, 0.084, 0.155);
-  box(0xf05341, -9.69, 1.154, 3.96, 0.03, 0.032, 0.113);
-  plaque('LibraryDesk', lettering('图书借阅处', '#175c58', '#fff0bf', 78, 448), -9.33, 1.025, 3.88,
+  monitor(kit, -6.56, 0.93, 3.84, 1);
+  chair(kit, -6.56, 4.66, 1, teal);
+  box(iron, -5.95, 0.956, 3.96, 0.17, 0.052, 0.19);
+  pipe(iron, -5.95, 1.047, 3.96, 0.026, 0.13, 0.026);
+  box(ink, -5.95, 1.154, 3.96, 0.13, 0.084, 0.155);
+  box(0xf05341, -5.87, 1.154, 3.96, 0.03, 0.032, 0.113);
+  plaque('LibraryDesk', lettering('图书借阅处', '#175c58', '#fff0bf', 78, 448), -5.51, 1.025, 3.88,
     0.48, 0.19, east, gold);
 
   // 层板相距 45cm。书背的烫金线与索书号直接印在纹理上，每本只需一个实例。
@@ -355,7 +355,7 @@ function furnishLibrary(kit) {
   const book = batch('LibraryBooks', new THREE.BoxGeometry(), spine);
   const colors = [0x587b93, 0xdd765d, 0x619b88, 0xd3b05c, 0x405c70, 0xb76868,
     0x65a5ac, 0xb294b4, 0xeee0bb, 0x70886c, 0xe3975d, 0x8aabc5];
-  for (const x of [-9.78, -5.02]) {
+  for (const x of [-7.34, -3.40, 0.54]) {
     for (const z of [6.20, 8.58]) {
       const width = 2.34, pitch = (width - 0.10) / 36;
       box(walnut, x, 0.06, z, width - 0.12, 0.12, 0.49);
@@ -404,7 +404,7 @@ function furnishLibrary(kit) {
     ctx.fillStyle = '#ba4034';
     ctx.fillRect(1182, 113, 47, 47);
   });
-  plaque('LibraryScroll', scroll, -2.56, 2.42, 7.52, 4.60, 0.76, west);
+  plaque('LibraryScroll', scroll, 2.84, 2.42, 7.52, 4.60, 0.76, west);
 }
 
 // 两间办公室共用带抽屉、文件立架和搪瓷杯的工位。
@@ -429,8 +429,8 @@ function workstation(kit, x, z) {
 
 function furnishOffices(kit) {
   const { box, frame, block, plaque, lettering, gatewaySign } = kit;
-  for (const x of [-37.9, -34.74]) workstation(kit, x, 10.31);
-  for (const z of [5.63, 8.26, 10.89]) workstation(kit, -31.75, z);
+  for (const x of [-37.85, -35.15]) workstation(kit, x, 10.31);
+  for (const z of [5.63, 8.26, 10.89]) workstation(kit, -32.18, z);
   // 德育档案柜开口向东，隔板内插分色档案盒和标签签条。
   for (const z of [5.98, 8.10]) {
     block(-39.00, z, 0.48, 1.86);
@@ -449,21 +449,21 @@ function furnishOffices(kit) {
   }
 
   // 双人接待椅与矮桌面向室内；东墙展板在椅背以上。
-  box(walnut, -33.74, 0.21, 6.7, 0.58, 0.42, 1.85);
+  box(walnut, -34.14, 0.21, 6.7, 0.58, 0.42, 1.85);
   for (const dz of [-0.45, 0.45]) {
-    box(0x67948c, -33.79, 0.48, 6.7 + dz, 0.54, 0.12, 0.88);
-    box(0x52817e, -33.451, 0.69, 6.7 + dz, 0.138, 0.54, 0.88);
+    box(0x67948c, -34.19, 0.48, 6.7 + dz, 0.54, 0.12, 0.88);
+    box(0x52817e, -33.851, 0.69, 6.7 + dz, 0.138, 0.54, 0.88);
   }
-  for (const dz of [-0.958, 0.958]) box(oak, -33.74, 0.35, 6.7 + dz, 0.60, 0.70, 0.066);
-  block(-33.72, 6.70, 0.68, 1.99);
-  table(kit, -34.75, 6.70, 0.56, 1.18, 0.45);
-  box(teal, -34.73, 0.47, 6.48, 0.27, 0.04, 0.36);
-  box(birch, -34.72, 0.506, 6.49, 0.26, 0.032, 0.35);
+  for (const dz of [-0.958, 0.958]) box(oak, -34.14, 0.35, 6.7 + dz, 0.60, 0.70, 0.066);
+  block(-34.12, 6.70, 0.68, 1.99);
+  table(kit, -35.15, 6.70, 0.56, 1.18, 0.45);
+  box(teal, -35.13, 0.47, 6.48, 0.27, 0.04, 0.36);
+  box(birch, -35.12, 0.506, 6.49, 0.26, 0.032, 0.35);
   plaque('DeyuMotto', lettering('立德树人 · 德育为先', '#a3282e', '#ffdf84', 94),
-    -33.36, 1.87, 6.7, 3.20, 0.63, west, gold);
+    -33.76, 1.87, 6.7, 3.20, 0.63, west, gold);
   // 南侧高窗下沿为相对高度 1.75m，旗杆和流苏均收在窗台以下。
   ['师德馨香', '春风化雨', '育人为本'].forEach((label, i) => {
-    const x = -37.46 + i * 1.16;
+    const x = -37.66 + i * 1.16;
     const banner = gatewaySign(256, 416, (ctx, w, h, text) => {
       ctx.fillStyle = '#ab1e27';
       ctx.fillRect(0, 0, w, h);
@@ -494,22 +494,22 @@ function furnishOffices(kit) {
       text(['巡场', '跳绳', '备课', '接力', '训练'][i], u, 306, 33, '#ad5443');
     }
   });
-  plaque('PESchedule', schedule, -33.04, 1.61, 6.11, 2.76, 1.21, east, steel);
+  plaque('PESchedule', schedule, -33.44, 1.61, 6.11, 2.76, 1.21, east, steel);
   plaque('PEBanner', lettering('阳光体育 · 强健体魄', '#b92224', '#ffe384', 94),
-    -33.04, 2.49, 9.81, 4.14, 0.62, east, gold);
+    -33.44, 2.49, 9.81, 4.14, 0.62, east, gold);
   // 东墙双开铁柜。
-  box(0x9fadb0, -26.85, 1.01, 4.34, 0.56, 2.02, 1.62);
+  box(0x9fadb0, -28.25, 1.01, 4.34, 0.56, 2.02, 1.62);
   for (const dz of [-0.39, 0.39]) {
-    frame(0xd3dddd, -27.15, 1.03, 4.34 + dz, 0.04, 1.90, 0.76);
-    frame(iron, -27.20, 1.03, 4.34 + dz * 0.28, 0.06, 0.24, 0.032);
+    frame(0xd3dddd, -28.55, 1.03, 4.34 + dz, 0.04, 1.90, 0.76);
+    frame(iron, -28.60, 1.03, 4.34 + dz * 0.28, 0.06, 0.24, 0.032);
   }
-  block(-26.91, 4.34, 0.69, 1.62);
+  block(-28.31, 4.34, 0.69, 1.62);
   sportsEquipment(kit);
 }
 
 function sportsEquipment({ batch, frame, block, drum, gatewaySign }) {
   const geo = new THREE.SphereGeometry(1, 28, 18);
-  const x = -26.98, z = 7.58;
+  const x = -28.38, z = 7.58;
   for (const dx of [-0.25, 0.25]) {
     for (const dz of [-1.25, 1.25]) frame(iron, x + dx, 0.805, z + dz, 0.045, 1.61, 0.045);
   }
@@ -583,11 +583,10 @@ function furnishRestrooms(kit) {
     [0.97, 0.119], [1, 0.099], [0.91, 0.055], [0.70, 0], [0, 0]];
   const porcelain = batch('PorcelainBasins', new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 28));
-  // 西墙长台与北墙短台：u 为沿墙坐标，v 从墙内皮朝室内量。
-  function vanity(side, axis, mid, length, depth, count) {
+  // 两组洗手台均靠西墙，u 沿 Z 排列，v 从墙内皮向东量。
+  function vanity(axis, mid, length, depth, count) {
     const slab = (part, color, u, y, v, w, h, d) => {
-      if (side) part(color, axis + v, y, u, d, h, w);
-      else part(color, u, y, axis + v, w, h, d);
+      part(color, axis + v, y, u, d, h, w);
     };
     slab(box, 0xc4cccb, mid, 0.785, 0.035 + depth / 2, length, 0.10, depth);
     slab(box, 0x9fafaf, mid, 0.64, 0.035 + depth - 0.04, length, 0.19, 0.08);
@@ -595,7 +594,7 @@ function furnishRestrooms(kit) {
       slab(box, 0xb5c1c2, mid + sign * (length / 2 - 0.10), 0.3675, 0.035 + (depth - 0.08) / 2,
         0.084, 0.735, depth - 0.08);
     }
-    const mh = side ? 1.02 : 0.55, mw = length - 0.16;
+    const mh = 1.02, mw = length - 0.16;
     slab(mirror, 0xffffff, mid, 1.15 + mh / 2, 0.080, mw, mh, 0.032);
     for (const sign of [-1, 1]) {
       slab(frame, steel, mid + sign * (mw / 2 + 0.016), 1.15 + mh / 2, 0.08, 0.032, mh, 0.048);
@@ -604,61 +603,66 @@ function furnishRestrooms(kit) {
     for (let i = 0; i < count; i++) {
       const u = mid + length * ((i + 0.5) / count - 0.5);
       const v = 0.035 + depth * 0.62;
-      slab(porcelain, enamel, u, 0.835, v, side ? 0.33 : 0.246, 1, depth * 0.317);
+      slab(porcelain, enamel, u, 0.835, v, 0.33, 1, depth * 0.317);
       slab(pipe, steel, u, 0.863, v, 0.027, 0.012, 0.027);
       const back = 0.035 + depth * 0.17;
       slab(pipe, steel, u, 0.961, back, 0.024, 0.252, 0.024);
       const reach = v - back;
-      if (side) pipe(steel, axis + back + reach / 2, 1.065, u, 0.022, reach, 0.022, alongX);
-      else pipe(steel, u, 1.065, axis + back + reach / 2, 0.022, reach, 0.022, alongZ);
+      pipe(steel, axis + back + reach / 2, 1.065, u, 0.022, reach, 0.022, alongX);
       slab(pipe, steel, u, 1.026, v, 0.019, 0.055, 0.019);
     }
-    const center = axis + 0.035 + depth / 2;
-    if (side) block(center, mid, depth, length);
-    else block(mid, center, length, depth);
+    block(axis + 0.035 + depth / 2, mid, depth, length);
   }
-  vanity(true, c.rooms.mensRestroom.minX + c.wallDepth / 2, 7.6, 4.40, 0.67, 3);
-  vanity(false, c.womensRestroom.minZ + c.wallDepth, 12.80, 1.26, 0.42, 1);
+  vanity(c.rooms.mensRestroom.minX + c.wallDepth / 2, 7.10, 2.36, 0.67, 2);
+  vanity(c.womensRestroom.minX + c.wallDepth, 3.04, 2.64, 0.58, 3);
 
-  // 男厕东墙高窗下安装四套壁挂洁具。遮挡片到地面留出清洁缝。
-  for (let i = 0; i < 4; i++) {
-    const z = 4.75 + 1.10 * i;
+  // 三套壁挂洁具靠共墙的男厕一侧，北端避让入口折墙。
+  for (let i = 0; i < 3; i++) {
+    const z = 6.40 + 1.15 * i;
     box(enamel, 11.68, 0.805, z, 0.16, 0.87, 0.43);
     oval(enamel, 11.48, 0.474, z, 0.24, 0.167, 0.226);
     oval(0xc2d8db, 11.43, 0.61, z, 0.147, 0.043, 0.16);
     pipe(steel, 11.67, 1.327, z, 0.023, 0.174, 0.023);
     frame(steel, 11.65, 1.475, z, 0.13, 0.122, 0.14);
-    if (i < 3) box(0xc1dcdd, 11.39, 0.98, z + 0.55, 0.73, 1.36, 0.048);
+    if (i < 2) box(0xc1dcdd, 11.39, 0.98, z + 0.575, 0.73, 1.36, 0.048);
   }
-  block(11.40, 6.4, 0.76, 4.4);
+  block(11.40, 7.55, 0.76, 3.45);
 
-  // 隔间统一以门外皮定位。女厕锁具最北到 Z=1.40，与挡墙南端之间净空 1.14m。
-  function stalls(x0, x1, front, back, count) {
-    const pitch = (x1 - x0 - 0.054) / count;
+  // 沿墙坐标 u、进深坐标 v 同时用于实物和碰撞。东墙隔间朝西开门。
+  function stalls(side, start, end, front, back, count) {
+    const part = (draw, color, u, y, v, w, h, d) => {
+      if (side) draw(color, v, y, u, d, h, w);
+      else draw(color, u, y, v, w, h, d);
+    };
+    const pitch = (end - start - 0.054) / count;
     const depth = back - front;
     for (let i = 0; i <= count; i++) {
-      const x = x0 + 0.027 + i * pitch;
-      box(0xb5cbcf, x, 1.04, front + depth / 2, 0.054, 1.82, depth);
-      for (const z of [front + 0.10, back - 0.10]) pipe(steel, x, 0.065, z, 0.022, 0.13, 0.022);
+      const u = start + 0.027 + i * pitch;
+      part(box, 0xb5cbcf, u, 1.04, front + depth / 2, 0.054, 1.82, depth);
+      for (const v of [front + 0.10, back - 0.10]) part(pipe, steel, u, 0.065, v, 0.022, 0.13, 0.022);
       if (i === count) break;
-      const mid = x + pitch / 2;
+      const mid = u + pitch / 2;
       const jamb = (pitch - 0.054 - 0.84) / 2;
       for (const sign of [-1, 1]) {
-        box(0xb5cbcf, mid + sign * (0.42 + jamb / 2), 1.04, front + 0.034, jamb, 1.82, 0.068);
+        part(box, 0xb5cbcf, mid + sign * (0.42 + jamb / 2), 1.04, front + 0.034, jamb, 1.82, 0.068);
       }
-      box(0xd2e3e5, mid, 1.04, front + 0.024, 0.816, 1.74, 0.048);
-      pipe(steel, mid + 0.318, 1.05, front - 0.04, 0.056, 0.08, 0.056, alongZ);
-      const z = front + depth * 0.56;
-      box(0xc4c8c9, mid, 0.047, z, 0.72, 0.094, 0.78);
-      oval(enamel, mid, 0.105, z, 0.22, 0.031, 0.316);
-      oval(0xa5bec2, mid, 0.133, z, 0.116, 0.017, 0.237);
-      for (const dx of [-0.268, 0.268]) box(enamel, mid + dx, 0.112, z, 0.145, 0.036, 0.48);
+      part(box, 0xd2e3e5, mid, 1.04, front + 0.024, 0.80, 1.74, 0.048);
+      if (side) pipe(steel, front - 0.04, 1.05, mid + 0.318, 0.056, 0.08, 0.056, alongX);
+      else pipe(steel, mid + 0.318, 1.05, front - 0.04, 0.056, 0.08, 0.056, alongZ);
+      const v = front + depth * 0.56;
+      part(box, 0xc4c8c9, mid, 0.047, v, 0.72, 0.094, 0.78);
+      part(oval, enamel, mid, 0.105, v, 0.22, 0.031, 0.316);
+      part(oval, 0xa5bec2, mid, 0.133, v, 0.116, 0.017, 0.237);
+      for (const du of [-0.268, 0.268]) part(box, enamel, mid + du, 0.112, v, 0.145, 0.036, 0.48);
     }
-    frame(steel, (x0 + x1) / 2, 1.98, front + 0.04, x1 - x0, 0.06, 0.08);
-    block((x0 + x1) / 2, (front + back - 0.08) / 2, x1 - x0, depth + 0.08);
+    const center = (start + end) / 2, midDepth = (front + back - 0.08) / 2;
+    part(frame, steel, center, 1.98, front + 0.04, end - start, 0.06, 0.08);
+    if (side) block(midDepth, center, depth + 0.08, end - start);
+    else block(center, midDepth, end - start, depth + 0.08);
   }
-  stalls(3.4, 11.4, 10.49, 12.80, 4);
-  stalls(12.035, 14.265, 1.48, 2.56, 2);
+  stalls(false, 8.39, 11.70, 10.52, 12.94, 3);
+  // 门锁最西到 X=13.90，洗手台外沿 X=12.595，最窄处净宽 1.305m。
+  stalls(true, 4.12, 9.15, 13.98, 15.28, 4);
 
   // 原有门头字牌保留，图标牌分别装在两个入口的实墙门垛上。
   for (const female of [false, true]) {
@@ -687,7 +691,7 @@ function furnishRestrooms(kit) {
     if (female) {
       plaque(title, wc, 11.73, 1.63, 0.79, 0.55, 0.67, west, enamel);
     } else {
-      plaque(title, wc, 5.82, 1.63, 1.93, 0.55, 0.67, north, enamel);
+      plaque(title, wc, 10.60, 1.63, 1.93, 0.55, 0.67, north, enamel);
     }
   }
 }

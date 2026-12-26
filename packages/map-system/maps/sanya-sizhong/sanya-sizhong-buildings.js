@@ -38,7 +38,7 @@ const TEACHING_EAST_WINDOWS_2F = Object.freeze([
 const TEACHING_HALL_WINDOW_3F = Object.freeze({ minZ: -16.05, maxZ: -11.85, sill: 8.83, head: 11.39 });
 const TEACHING_EAST_WINDOWS_3F = Object.freeze(TEACHING_EAST_WINDOWS_2F.map(({ minZ, maxZ, sill, head }) =>
   ({ minZ, maxZ, sill: sill + 3.35, head: head + 3.35 })));
-const TEACHING_BRIDGE_ENTRY = Object.freeze({ minZ: -6.10, maxZ: -2.20, head: 7.30 });
+const TEACHING_BRIDGE_ENTRY = Object.freeze({ minZ: -2.00, maxZ: 0.80, head: 7.30 });
 
 function makeSignDataTexture(w, h, drawFn) {
   let data = new Uint8Array(w * h * 4);
@@ -2494,11 +2494,11 @@ function buildTeachingGirlsRestroom({
 }
 
 function buildTeachingOffice({
-  interior, floorY, ceilingY, wallX, wallZ, box, collider, illustratedFace, second, eastX, eastX0, eastX1,
+  interior, floorY, ceilingY, wallX, wallZ, box, collider, illustratedFace, second, third, eastX, eastX0, eastX1,
   wall, glass, steel, darkGreen, grille, doorWood, officeDoorCarve,
 }) {
   // 办公室北面开门，西侧与走廊分隔，后区保留内部通道。
-  const officeZ = -1.6;
+  const officeZ = second && !third ? 1.0 : -1.6;
   wallX(eastX, officeZ, 16.4);
   wallZ(6.5, eastX0, -53.0);
   wallZ(6.5, -51.6, eastX1);
@@ -3258,11 +3258,11 @@ function buildTeachingUpperFloor(grp, level, blocks, { floorTex, wings, addCeili
   collider(-69.40, -48.60, 16.39, 16.56);
   collider(-48.60, -44.45, -28.15, -27.68);
   if (!third) {
-    collider(-48.60, -39.50, -6.75, -6.30);
+    collider(-48.60, -39.50, -2.25, -2.03);
     collider(-48.60, -39.50, 12.70, 13.20);
-    collider(-39.95, -39.45, -6.80, 13.20);
-    collider(-48.60, -47.25, -2.20, 13.20);
-    collider(-40.75, -39.50, -2.20, 13.20);
+    collider(-39.95, -39.45, -2.20, 13.20);
+    collider(-48.60, -47.25, TEACHING_BRIDGE_ENTRY.maxZ, 13.20);
+    collider(-40.75, -39.50, 0.80, 13.20);
   }
   return interior;
 }
@@ -4263,7 +4263,7 @@ function gatewayTileMaterial() {
 
 function buildGatewayFloor(grp, palette, rail, addCollider, openingNorthZ, openingSouthZ, gatewayGroundBlocks, tiles) {
   const g = COMPLEX_GATEWAY_SPEC;
-  const { cx, baseY, hallY, northZ, southZ, wallStartZ, sideStartZ, sideEndZ } = g;
+  const { cx, baseY, hallY, northZ, southZ, wallStartZ, sideStartZ } = g;
   const stone = palette.stoneLightGray;
   const westPorchTiles = makeMat({ map: tiles.map, color: 0xffefd5, roughness: 0.94 });
   const slab = (x0, x1, z0, z1, y0, y1, mat = tiles) => {
@@ -4280,6 +4280,7 @@ function buildGatewayFloor(grp, palette, rail, addCollider, openingNorthZ, openi
   };
   slab(g.westX, g.eastX, northZ, wallStartZ, baseY, hallY);
   slab(g.southWestX, g.southEastX, wallStartZ, southZ, baseY, hallY);
+  slab(g.southEastX, g.eastX, wallStartZ, g.eastWallStartZ, baseY, hallY);
   gatewayFlight(grp, 'Gateway_NorthSteps', stone, (g.northWestX + g.northEastX) / 2, g.northToeZ, -Math.PI / 2,
     g.northEastX - g.northWestX, northZ - g.northToeZ, hallY - baseY, baseY, g.endSteps);
   const caution = gatewaySign(768, 128, (ctx, w, h, text) => {
@@ -4318,12 +4319,14 @@ function buildGatewayFloor(grp, palette, rail, addCollider, openingNorthZ, openi
     const toe = cx + side * g.pathHalf;
     const top = toe + side * g.sideRun;
     const edge = side > 0 ? g.eastX : g.westX;
+    const sideEndZ = side > 0 ? g.eastSideEndZ : g.sideEndZ;
+    const pierStartZ = side > 0 ? g.eastWallStartZ : wallStartZ;
     gatewayFlight(grp, side > 0 ? 'Gateway_EastSteps' : 'Gateway_WestSteps', stone, toe,
       (sideStartZ + sideEndZ) / 2, side > 0 ? 0 : Math.PI,
       sideEndZ - sideStartZ, g.sideRun, g.sideRise, hallY, g.sideSteps);
     slab(Math.min(top, edge), Math.max(top, edge), sideStartZ, sideEndZ, hallY, hallY + g.sideRise, side < 0 ? westPorchTiles : tiles);
     // 两端挡墙只占踏步之外的收边带，角色不会从台阶侧面跌回门厅。
-    for (const [a, b] of [[northZ, sideStartZ], [sideEndZ, wallStartZ]]) {
+    for (const [a, b] of [[northZ, sideStartZ], [sideEndZ, pierStartZ]]) {
       landmarkBox(grp, stone, (edge + toe) / 2, hallY + g.sideRise / 2, (a + b) / 2, Math.abs(edge - toe), g.sideRise, b - a);
       gatewayGroundBlocks?.push([Math.min(edge, toe), Math.max(edge, toe), Math.min(a, b), Math.max(a, b)]);
     }
@@ -4352,10 +4355,10 @@ function gatewaySign(w, h, draw, glow = 0) {
 
 function buildGatewayPorches(grp, palette) {
   const g = COMPLEX_GATEWAY_SPEC;
-  // 花盆靠南挡墙，底座落在第五级踏面，避开门厅正中的上行线。
+  // 花盆靠红柱北侧，底座落在第五级踏面。
   const x = g.cx + g.pathHalf + 4.5 * g.sideRun / g.sideSteps;
   const y = g.hallY + 5 * g.sideRise / g.sideSteps;
-  const z = g.sideEndZ - 0.17;
+  const z = -2.85;
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.32, 16), palette.stoneWhite);
   pot.position.set(x, y + 0.16, z);
   grp.add(pot);
@@ -4448,13 +4451,15 @@ function buildGatewayDisplays(grp, palette, red, addCollider) {
   const { cx, hallY, aisleHalf } = COMPLEX_GATEWAY_SPEC;
   const warm = makeMat({ color: 0xfffaf0, emissive: 0xffead6, emissiveIntensity: 0.48, roughness: 0.58 });
   const w = 13.0, h = 2.55, midZ = 5.90;
+  const eastW = 9.80, eastMidZ = 7.95;
   for (const side of [-1, 1]) {
     const east = side === 1;
     const x = cx + side * aisleHalf;
     const yaw = -side * Math.PI / 2;
     const boardY = hallY + 1.91;
-    landmarkBox(grp, red, x - side * 0.04, boardY, midZ, 0.08, h + 0.08, w + 0.08);
-    addNoticeFace(grp, gatewayHistoryPanel(east), x - side * 0.11, boardY, midZ, w, h, yaw);
+    const panelW = east ? eastW : w, panelZ = east ? eastMidZ : midZ;
+    landmarkBox(grp, red, x - side * 0.04, boardY, panelZ, 0.08, h + 0.08, panelW + 0.08);
+    addNoticeFace(grp, gatewayHistoryPanel(east), x - side * 0.11, boardY, panelZ, panelW, h, yaw);
     const motto = gatewaySign(256, 768, (ctx, width, height, text) => {
       ctx.fillStyle = '#b51e21';
       ctx.fillRect(0, 0, width, height);
@@ -4465,8 +4470,9 @@ function buildGatewayDisplays(grp, palette, red, addCollider) {
         [...line].forEach((c, j) => text(c, i ? 72 : 184, 42 + pitch * (j + 0.5), pitch * 0.88, '#ffdc81'));
       });
     }, 0.22);
-    landmarkBox(grp, red, x - side * 0.07, hallY + 1.70, -1.27, 0.14, 3.24, 1.05);
-    addNoticeFace(grp, motto, x - side * 0.17, hallY + 1.70, -1.27, 0.95, 3.08, yaw);
+    const mottoZ = east ? 2.48 : -1.27;
+    landmarkBox(grp, red, x - side * 0.07, hallY + 1.70, mottoZ, 0.14, 3.24, east ? 0.92 : 1.05);
+    addNoticeFace(grp, motto, x - side * 0.17, hallY + 1.70, mottoZ, east ? 0.82 : 0.95, 3.08, yaw);
     if (!east) continue;
     // 白色波浪用独立带状几何，沿横向起伏，三层沿法线逐级外挑。
     for (let k = 0; k < 3; k++) {
@@ -4474,13 +4480,13 @@ function buildGatewayDisplays(grp, palette, red, addCollider) {
       const band = new THREE.Shape();
       for (let i = 0; i <= 80; i++) {
         const u = i / 80;
-        if (i) band.lineTo((u - 0.5) * w, curve(u));
-        else band.moveTo(-w / 2, curve(0));
+        if (i) band.lineTo((u - 0.5) * eastW, curve(u));
+        else band.moveTo(-eastW / 2, curve(0));
       }
-      for (let i = 80; i >= 0; i--) band.lineTo((i / 80 - 0.5) * w, curve(i / 80) + 0.065);
-      const wave = new THREE.Mesh(new THREE.ExtrudeGeometry(band, { depth: 0.04 + k * 0.035, bevelEnabled: false }), warm);
+      for (let i = 80; i >= 0; i--) band.lineTo((i / 80 - 0.5) * eastW, curve(i / 80) + 0.065);
+      const wave = new THREE.Mesh(new THREE.ExtrudeGeometry(band, { depth: 0.07 + k * 0.035, bevelEnabled: false }), warm);
       wave.rotation.y = yaw;
-      wave.position.set(x - 0.11, hallY + 0.70 + k * 0.12, midZ);
+      wave.position.set(x - 0.08, hallY + 0.70 + k * 0.12, eastMidZ);
       grp.add(wave);
     }
   }
@@ -4496,9 +4502,9 @@ function buildGatewayCeiling(grp, palette) {
   const back = palette.stoneDarkTrim;
   const white = palette.stoneWhite;
   const led = makeMat({ color: 0xfff9ed, emissive: 0xffe3bb, emissiveIntensity: 0.72, roughness: 0.36 });
-  const fields = [[-6.56, -2.24, 4.80], [-1.16, 12.38, 5.66]];
+  const fields = [[-1.96, 12.38, 5.66]];
   const beams = [], strips = [], downlights = [];
-  const borderStart = -6.78, borderEnd = 13.17;
+  const borderStart = SANYA_TEACHING.complexBridge2F.minZ, borderEnd = 13.17;
   const frameDepth = 0.14;
   const outerWidth = g.aisleHalf * 2;
   for (const [z0, z1, width] of fields) {
@@ -4522,7 +4528,7 @@ function buildGatewayCeiling(grp, palette) {
     for (const side of [-1, 1]) {
       const x = g.cx + side * (width * 0.5 + sideW * 0.5);
       landmarkBox(grp, white, x, y - 0.061, (innerZ0 + innerZ1) / 2, sideW, 0.122, innerDepth);
-      for (const z of [-5.94, -3.67, -1.7, 1.42, 4.82, 8.04, 11.22, 12.77]) {
+      for (const z of [-1.70, 1.42, 4.82, 8.04, 11.22]) {
         if (z > innerZ0 && z < innerZ1) downlights.push({ position: [x, y - 0.138, z] });
       }
     }
@@ -4530,10 +4536,8 @@ function buildGatewayCeiling(grp, palette) {
       landmarkBox(grp, white, g.cx, y - 0.061, z, outerWidth, 0.122, frameDepth);
     }
   }
-  for (const [z0, z1] of [[borderStart, fields[0][0]], [fields[0][1], fields[1][0]], [fields[1][1], borderEnd]]) {
-    const inset = frameDepth * 0.5;
-    const a = z0 + inset, b = z1 - inset;
-    if (b > a) landmarkBox(grp, white, g.cx, y - 0.061, (a + b) * 0.5, outerWidth, 0.122, b - a);
+  for (const [z0, z1] of [[borderStart, fields[0][0]], [fields[0][1], borderEnd]]) {
+    landmarkBox(grp, white, g.cx, y - 0.061, (z0 + z1) / 2, outerWidth, 0.122, z1 - z0);
     downlights.push({ position: [g.cx - 1.40, y - 0.138, (z0 + z1) / 2] });
     downlights.push({ position: [g.cx + 1.40, y - 0.138, (z0 + z1) / 2] });
   }
@@ -4622,14 +4626,16 @@ function buildGatewayGalleryDoors(grp, palette, z0, z1) {
   // 背衬锚定 X=-39.55；上部蓝图转角外伸至 -39.70，景片、玻璃和门框依次向西错开。
   landmarkBox(grp, palette.stoneDarkTrim, -39.55, floor + 1.15, z, 0.04, 2.30, width);
   addNoticeFace(grp, corridor, -39.72, floor + 1.01, z, width, 2.02, -Math.PI / 2);
-  const frameX = -39.78;
-  for (const offset of [-1.90, -1.02, 0, 1.02, 1.90]) {
-    landmarkBox(grp, green, frameX, floor + 1.06, z + offset, 0.09, 1.92, 0.10);
+  const frameX = -39.78, stile = 0.10, pitch = (width - stile) / 4;
+  for (let i = -2; i <= 2; i++) {
+    landmarkBox(grp, green, frameX, floor + 1.06, z + i * pitch, 0.09, 1.92, stile);
   }
   for (const side of [-1, 1]) {
-    addNoticeFace(grp, glass, -39.75, floor + 1.06, z + side * 0.51, 0.92, 1.92, -Math.PI / 2);
-    addNoticeFace(grp, glass, -39.75, floor + 1.06, z + side * 1.46, 0.78, 1.92, -Math.PI / 2);
-    const handleZ = z + side * 0.14;
+    for (const offset of [0.5, 1.5]) {
+      addNoticeFace(grp, glass, -39.75, floor + 1.06, z + side * offset * pitch,
+        pitch - stile, 1.92, -Math.PI / 2);
+    }
+    const handleZ = z + side * pitch * 0.20;
     landmarkBox(grp, palette.stoneLightGray, -39.85, floor + 1.04, handleZ, 0.04, 0.46, 0.045);
     for (const h of [0.85, 1.23]) {
       landmarkBox(grp, palette.stoneLightGray, -39.79, floor + h, handleZ, 0.08, 0.03, 0.03);
@@ -4797,6 +4803,8 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
 
   // 西跑由东低端向西升，东跑由西低端向东升，与地面采样的量距方向一致。
   const indoor = c.podiumIndoorSteps;
+  const soffitBottom = y3 - c.slabDepth;
+  const entryHeadY = 5.60;
   for (const side of [-1, 1]) {
     const west = side < 0;
     const x0 = west ? podium.minX : podium.maxX - indoor.stepRun;
@@ -4808,16 +4816,17 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
     mesh.rotation.y = west ? Math.PI : 0;
     mesh.castShadow = mesh.receiveShadow = true;
     grp.add(mesh);
-    // 南缝最后 50cm 由实体背墙封闭，侧墩与墙前皮端面对接。
+    // 包墙与背墙端接，门头通至三层板底；二层挑空区的整块碰撞已覆盖两侧包墙。
     for (const [z0, z1] of [[minZ, indoor.stepMinZ], [indoor.stepMaxZ, podium.backWallFrontZ]]) {
-      box(`PodiumStepCheek_${west ? 'West' : 'East'}_${z0}`, granite,
-        x0, x1, podium.deckY, floorY + 0.65, z0, z1);
+      box(`PodiumStepCheek_${west ? 'West' : 'East'}_${z0}`, white,
+        x0, x1, podium.deckY, entryHeadY, z0, z1);
       addBlock1F(x0, x1, z0, z1);
     }
+    box(`PodiumEntryHead_${west ? 'West' : 'East'}`, white,
+      x0, x1, entryHeadY, soffitBottom, minZ, podium.backWallFrontZ);
   }
 
   const floor2Bottom = y2 - c.slabDepth;
-  const soffitBottom = y3 - c.slabDepth;
   const westReturn = minX + 0.28;
   const { minZ: edgeZ, maxX: endX } = corridor2F;
   // 门厅玻璃门保留原位，首层不设西回墙。二层西墙上段让开旧檐口和柱帽。
@@ -4856,12 +4865,18 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
     addBlock(podium.minX, podium.maxX, podium.backWallFrontZ, podium.backWallZ);
   }
   addBlock2F(podium.minX, podium.maxX, minZ, podium.backWallFrontZ);
+  // 门厅边梁东端与西翼边梁端接，栏杆止于综合楼西回墙外皮。
+  const gatewayWestX = -48.50, gatewayRailEndX = -39.48;
+  box('GatewayRetreatBeam2F', granite, gatewayWestX, c.gatewayColumn.maxX,
+    4.55, 5.05, edgeZ - 0.16, edgeZ);
   buildComplexRetreatSign(grp);
   const railZ = corridor2F.minZ + 0.07;
   const railBars = [], safetyWires = [], wireHeads = [];
-  for (const { name, left, right, wall0, wall1 } of retreatWings) {
-    const railX0 = (name === 'West' ? left : wall1) + 0.04;
-    const railX1 = (name === 'West' ? wall0 : right) - 0.04;
+  const railSpans = retreatWings.map(({ name, left, right, wall0, wall1 }) => [
+    left, right, (name === 'West' ? left : wall1) + 0.04, (name === 'West' ? wall0 : right) - 0.04,
+  ]);
+  railSpans.push([gatewayWestX, gatewayRailEndX, gatewayWestX, gatewayRailEndX]);
+  for (const [left, right, railX0, railX1] of railSpans) {
     const railLength = railX1 - railX0;
     for (const [y, h] of [[y2 + 0.095, 0.07], [y2 + 0.91, 0.08]]) {
       railBars.push({ position: [(railX0 + railX1) / 2, y, railZ], scale: [railLength, h, 0.10] });
@@ -4889,6 +4904,10 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
   // 北翼石梁与主席台共用 7.35m 的梁底和 8.35m 的结构顶面。
   const wingBeamY = y3 - 1.0;
   const beamBackZ = minZ + 1.04;
+  // 门厅与西翼共用北檐截面；白板底越过网头，端接门厅内檐。
+  box('GatewayLoggiaBeam', granite, gatewayWestX, minX, wingBeamY, y3 - 0.20, minZ - 0.14, beamBackZ);
+  box('GatewayLoggiaBeamCap', white, gatewayWestX, minX, y3 - 0.20, y3, minZ - 0.20, beamBackZ);
+  box('GatewayLoggiaSoffit', white, gatewayWestX, minX, soffitBottom, y3, beamBackZ, edgeZ + 0.14);
   const capitalBottom = wingBeamY - 0.24;
   const pier = (name, x, z) => {
     box(name + 'Base', granite, x - 0.57, x + 0.57, groundY, baseTop, z - 0.57, z + 0.57);
@@ -4898,9 +4917,7 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
   };
   for (const { name, x0, x1, columns } of sides) {
     columns.forEach((x, i) => pier(`${name}LoggiaPier${i + 1}`, x, columnZ));
-    // 门厅旧檐口东端 X=-39.44；只在同标高的西梁端留 2cm。
-    const beamX0 = name === 'West' ? x0 + 0.08 : x0;
-    box(`${name}LoggiaBeam`, granite, beamX0, x1, wingBeamY, y3 - 0.20, minZ - 0.14, beamBackZ);
+    box(`${name}LoggiaBeam`, granite, x0, x1, wingBeamY, y3 - 0.20, minZ - 0.14, beamBackZ);
     box(`${name}LoggiaBeamCap`, white, x0, x1, y3 - 0.20, y3, minZ - 0.20, beamBackZ);
   }
   pier('EastLoggiaReturnPier', returnPierX, returnPierZ);
@@ -4968,8 +4985,10 @@ function buildComplexFirstFloor(parent, palette, { addCollider, tiles }) {
 
   const isBlocked = (x, z, r = 0, y = floorY) => {
     if (y >= 7.8 || x + r < minX || x - r > annex.maxX || z + r < minZ || z - r > maxZ) return false;
+    // 点采样也包含墙面，避免共墙边界被严格不等式判为空隙。
+    const reach = r || 1e-7;
     for (const [x0, x1, z0, z1] of y < 4.5 ? blocks1F : blocks2F) {
-      if (x + r > x0 && x - r < x1 && z + r > z0 && z - r < z1) return true;
+      if (x + reach > x0 && x - reach < x1 && z + reach > z0 && z - reach < z1) return true;
     }
     return stairs.some(stairwell => stairwell.isBlocked(x, z, r, y));
   };
@@ -5019,74 +5038,75 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
   const gwD = southZ - northZ;
   const plinthTop = baseY + 7.25;
   const innerW = g.aisleHalf * 2;
-  const endReveal = 0.04;
-  const northPierZ = northZ + endReveal, southPierZ = southZ - endReveal;
+  const galleryNorthZ = SANYA_TEACHING.complexBridge2F.minZ;
+  const southPierZ = southZ - 0.04, pierHeadY = TEACHING_BRIDGE_ENTRY.head;
   const pierW = g.eastX - gwCx - g.aisleHalf;
   buildGatewayFloor(grp, palette, railMat, addCollider, openingNorthZ, openingSouthZ, gatewayGroundBlocks, tiles);
   for (const side of [-1, 1]) {
     const x = gwCx + side * (g.aisleHalf + pierW / 2);
-    landmarkBox(grp, graniteMat, x, (baseY + plinthTop) / 2, (wallStartZ + southPierZ) / 2,
-      pierW, plinthTop - baseY, southPierZ - wallStartZ, true).name = 'Gateway_SouthPier';
-    addCollider?.(x - pierW / 2, x + pierW / 2, wallStartZ, southZ);
-    // 柱基连续到面砖下；两端留垛，北柱帽也止于洞口线外。
+    const pierStartZ = side > 0 ? g.eastWallStartZ : wallStartZ;
+    // 一层墙脚保持原位；二层西口跨过原南墩北端，门洞上方由檐梁封顶。
+    landmarkBox(grp, graniteMat, x, (baseY + 4.96) / 2, (pierStartZ + southPierZ) / 2,
+      pierW, 4.96 - baseY, southPierZ - pierStartZ, true).name = 'Gateway_SouthPier';
+    // 二层墙脚到面砖下，东侧给红柱留槽。
     const column = SANYA_COMPLEX.gatewayColumn;
-    const columnTop = galleryY - SANYA_COMPLEX.slabDepth;
+    const columnTop = 4.55;
     const pierBase = (x0, x1, z0, z1, y0, y1) => {
       landmarkBox(grp, graniteMat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2,
         x1 - x0, y1 - y0, z1 - z0, true).name = 'Gateway_NorthPierBase';
     };
     const left = x - pierW / 2, right = x + pierW / 2;
     if (side > 0) {
+      addCollider?.(left, right, pierStartZ, southPierZ);
       // 东侧仅在柱头范围让槽，门厅吊顶及二层门槛保持连续。
-      outsideOpening(left, right, northPierZ, wallStartZ, column,
+      outsideOpening(left, right, galleryNorthZ, pierStartZ, column,
         (a, b, c, d) => pierBase(a, b, c, d, soffitY, columnTop));
-      pierBase(left, right, northPierZ, wallStartZ, columnTop, 4.96);
+      pierBase(left, right, galleryNorthZ, pierStartZ, columnTop, 4.96);
     } else {
-      pierBase(left, right, northPierZ, wallStartZ, soffitY, 4.96);
+      gatewayGroundBlocks.push([left, right, wallStartZ, openingSouthZ]);
+      addCollider?.(left, right, openingSouthZ, southZ);
+      pierBase(left, right, galleryNorthZ, wallStartZ, soffitY, 4.96);
     }
-    for (const [a, b] of [[northPierZ, openingNorthZ], [openingSouthZ, wallStartZ]]) {
-      landmarkBox(grp, graniteMat, x, (4.96 + plinthTop) / 2, (a + b) / 2,
-        pierW, plinthTop - 4.96, b - a, true).name = 'Gateway_UpperNorthPier';
-    }
-    for (const [endZ, depth] of [[-6.70, 1.12], [12.95, 1.42]]) {
-      landmarkBox(grp, graniteMat, x, plinthTop - 0.16, endZ, 1.42, 0.42, depth).name = 'Gateway_PierCap';
-    }
+    landmarkBox(grp, graniteMat, x, (galleryY + pierHeadY) / 2, (openingSouthZ + southPierZ) / 2,
+      pierW, pierHeadY - galleryY, southPierZ - openingSouthZ, true).name = 'Gateway_UpperNorthPier';
+    landmarkBox(grp, graniteMat, x, plinthTop - 0.16, 12.95, 1.42, 0.42, 1.42).name = 'Gateway_PierCap';
     const px = gwCx + side * 4.16;
     const topY = g.hallY + g.sideRise;
-    landmarkBox(grp, whiteMat, px, (topY + soffitY) / 2, -6.60, 0.40, soffitY - topY, 0.40, true);
+    const beamBottomY = SANYA_COMPLEX.floorYs[2] - 1.00;
+    landmarkBox(grp, whiteMat, px, (topY + beamBottomY) / 2, -6.60, 0.40, beamBottomY - topY, 0.40, true);
     addCollider?.(px - 0.20, px + 0.20, northZ, g.sideStartZ);
     if (side > 0) {
       const { minX, maxX, minZ, maxZ } = column;
-      landmarkBox(grp, redPillarMat, (minX + maxX) / 2, (topY + columnTop) / 2, (minZ + maxZ) / 2,
-        maxX - minX, columnTop - topY, maxZ - minZ, true).name = 'Gateway_EastRedColumn';
+      const columnBaseY = topY + 0.002;
+      landmarkBox(grp, redPillarMat, (minX + maxX) / 2, (columnBaseY + columnTop) / 2, (minZ + maxZ) / 2,
+        maxX - minX, columnTop - columnBaseY, maxZ - minZ, true).name = 'Gateway_EastRedColumn';
       gatewayGroundBlocks.push([minX, maxX, minZ, maxZ]);
     }
   }
   // 一层吊顶仍贴 Y=4.35；结构板顶 Y=4.96，面砖底另留 5mm。
-  landmarkBox(grp, whiteMat, gwCx, soffitY + 0.305, gwCz, innerW, 0.61, gwD, true);
+  landmarkBox(grp, whiteMat, gwCx, soffitY + 0.305, (galleryNorthZ + southZ) / 2,
+    innerW, 0.61, southZ - galleryNorthZ, true).name = 'ComplexGateway_Level2_Slab';
   buildGatewayGalleryDoors(grp, palette, openingNorthZ, openingSouthZ);
 
-  // 二层开放连廊的南北两面共用一组竖格和横杆。
-  const galleryRails = [];
-  for (const side of [-1, 1]) {
-    const zRail = gwCz + side * (gwD * 0.5 - 0.35);
-    galleryRails.push(
-      { position: [gwCx, galleryY + 0.98, zRail], scale: [6.40, 0.10, 0.12] },
-      { position: [gwCx, galleryY + 0.08, zRail], scale: [6.40, 0.08, 0.12] },
-    );
-    for (let i = 0; i <= 12; i++) {
-      const bx = gwCx - 3.16 + 6.32 * i / 12;
-      galleryRails.push({ position: [bx, galleryY + 0.53, zRail], scale: [0.06, 0.82, 0.06] });
-    }
+  // 北侧沿用综合楼退台栏杆和竖网，这里只保留原南栏。
+  const zRail = southZ - 0.35;
+  const galleryRails = [
+    { position: [gwCx, galleryY + 0.98, zRail], scale: [6.40, 0.10, 0.12] },
+    { position: [gwCx, galleryY + 0.08, zRail], scale: [6.40, 0.08, 0.12] },
+  ];
+  for (let i = 0; i <= 12; i++) {
+    const bx = gwCx - 3.16 + 6.32 * i / 12;
+    galleryRails.push({ position: [bx, galleryY + 0.53, zRail], scale: [0.06, 0.82, 0.06] });
   }
   addInstancedBatch(grp, 'ComplexGateway_GalleryRails', new THREE.BoxGeometry(), whiteMat, galleryRails);
-  // 檐底比上部楼体低 5cm，通道结构净高 2.30m；西边接入教学楼过梁。
-  const topCornice = new THREE.Mesh(new THREE.BoxGeometry(9.17, 0.40, gwD + 0.24), graniteMat);
-  topCornice.position.set(gwCx - 0.025, 7.50, gwCz);
+  // 内檐退到防坠网后方，门洞净高 2.30m；北面挑空直至三层白板底。
+  const innerEaveZ = galleryNorthZ + 0.14, eaveEndZ = southZ + 0.12;
+  const topCornice = new THREE.Mesh(new THREE.BoxGeometry(9.11, 0.40, eaveEndZ - innerEaveZ), graniteMat);
+  topCornice.position.set(gwCx - 0.055, pierHeadY + 0.20, (innerEaveZ + eaveEndZ) / 2);
   topCornice.castShadow = true;
   grp.add(topCornice);
   const fanWhite = makeMat({ color: 0xf8faf7, roughness: 0.48, metalness: 0.08 });
-  for (const fanZ of [-3.9, 8.1]) {
+  for (const fanZ of [1.6, 8.1]) {
     const fan = new THREE.Group();
     fan.name = 'ComplexGateway_Level2_CeilingFan';
     fan.position.set(gwCx, 7.16, fanZ);
@@ -5111,10 +5131,13 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
   buildGatewayCeiling(grp, palette);
   buildGatewayBins(grp, palette, railMat, addCollider);
 
-  // 3–6 层（y = 7.35 .. 19.70）架空连体楼体：与两侧综合楼、教学楼无缝平齐一体！
+  // 连体楼体从三层板顶起，保留原立面分层；内檐以上补齐至板顶。
   const upperH = 19.70 - plinthTop;
-  const upperBody = new THREE.Mesh(new THREE.BoxGeometry(8.92, upperH, gwD), whiteMat);
-  upperBody.position.set(gwCx, plinthTop + upperH * 0.5, gwCz);
+  const floor3Y = SANYA_TEACHING.floorYs[2], corniceTop = pierHeadY + 0.40;
+  landmarkBox(grp, whiteMat, gwCx, (corniceTop + floor3Y) / 2, (innerEaveZ + southZ) / 2,
+    8.92, floor3Y - corniceTop, southZ - innerEaveZ, true);
+  const upperBody = new THREE.Mesh(new THREE.BoxGeometry(8.92, 19.70 - floor3Y, gwD), whiteMat);
+  upperBody.position.set(gwCx, (floor3Y + 19.70) / 2, gwCz);
   upperBody.castShadow = true;
   upperBody.receiveShadow = true;
   grp.add(upperBody);
@@ -5128,8 +5151,9 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
     const fy = plinthTop + fl * upperStep;
     for (const side of [-1, 1]) {
       const zFace = gwCz + side * (gwD * 0.5);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(8.92, 0.22, 0.50), whiteMat);
-      slab.position.set(gwCx, fy + 0.11, zFace + side * 0.24);
+      const northEave = fl === 0 && side < 0;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(8.92, 0.22, northEave ? 0.35 : 0.50), whiteMat);
+      slab.position.set(gwCx, fy + 0.11, zFace + side * (northEave ? 0.315 : 0.24));
       grp.add(slab);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.88, 0.10), whiteMat);
       rail.position.set(gwCx, fy + 0.66, zFace + side * 0.42);
@@ -5141,7 +5165,7 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
       }
     }
   }
-  // 一层穿楼门洞南北两面额枋金色立体牌匾「综 合 楼」（位于 1 层门洞顶、2 层镂空连廊下方，100% 对齐图 2 & 图 3！）
+  // 南口保留原牌，北口使用退台边梁上的立体金字。
   const makeComplexSign = (zPos, rotY) => {
     const tex = makeSignDataTexture(320, 88, (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
@@ -5155,7 +5179,7 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, gate
     m.userData._noUvCheck = true;
     addNoticeFace(grp, m, gwCx, 4.68, zPos + Math.cos(rotY) * 0.08, 4.32, 0.58, rotY);
   };
-  makeComplexSign(-6.90, Math.PI); // 北口朝操场（-Z）
+  // 北口朝操场（-Z）
   makeComplexSign(13.30, 0);       // 南口朝小门/篮球场（+Z）
 
   // --- B. 西侧教学楼两翼接缝 ---
@@ -5650,10 +5674,12 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
 
   // 舞台顶下埋灯，十字格栅的长梁与短梁按净空相接。
   const crossRibs = [-8.20, -6.80, -5.40, -4.00, -2.60, -0.75].map(localZ);
-  stageBox(whiteWallMat, -8.18, 8.18, beamY + 0.26, beamY + 0.48, localZ(-8.45), localZ(backWallFrontZ));
+  const indoor = SANYA_COMPLEX.podiumIndoorSteps;
+  const ribHalfW = halfW - indoor.stepRun;
+  stageBox(whiteWallMat, -ribHalfW, ribHalfW, beamY + 0.26, beamY + 0.48, localZ(-8.45), localZ(backWallFrontZ));
   for (let i = 0; i < crossRibs.length; i++) {
     const z = crossRibs[i];
-    stageBox(whiteWallMat, -8.18, 8.18, beamY, beamY + 0.26, z - 0.10, z + 0.10);
+    stageBox(whiteWallMat, -ribHalfW, ribHalfW, beamY, beamY + 0.26, z - 0.10, z + 0.10);
     if (i === 0) continue;
     const previous = crossRibs[i - 1];
     for (const x of [-5.95, -2.00, 2.00, 5.95]) {
@@ -5682,14 +5708,15 @@ function buildGrandPodiumAndFlags(parent, palette, { addCollider }) {
   const grilleMat = makeMat({ color: 0x343a41, roughness: 0.9 });
   const railMetal = makeMat({ color: 0x838e9a, roughness: 0.73, metalness: 0.32 });
   for (const side of [-1, 1]) {
-    // 音箱悬在侧口内侧的顶架下，Z=-4.3 的西廊视线可直达黑色箱体。
-    const speakerX = side * 7.72;
-    const speakerZ = localZ(-4.30);
-    stageBox(darkMetalMat, speakerX - 0.035, speakerX + 0.035, beamY - 1.13, beamY,
-      speakerZ - 0.035, speakerZ + 0.035);
-    stageBox(darkMetalMat, speakerX - 0.035, speakerX + 0.035, beamY - 2.03, beamY - 1.87,
-      speakerZ - 0.035, speakerZ + 0.035);
-    for (const y of [beamY - 1.50, beamY - 2.40]) {
+    // 门楣下嵌暖红灯条，双联音箱用短支架挂在南侧壁柱外，避开二层退台梁。
+    const entryHeadY = 5.60;
+    arch.addBox(side * (halfW - indoor.stepRun / 2), entryHeadY - 0.03,
+      localZ((indoor.stepMinZ + indoor.stepMaxZ) / 2), 0.14, 0.06,
+      indoor.stepMaxZ - indoor.stepMinZ - 0.16, stripRed, noShadow);
+    const speakerX = side * (halfW + 0.30);
+    const speakerZ = localZ(indoor.stepMaxZ + 0.34);
+    for (const y of [entryHeadY - 0.37, entryHeadY - 1.27]) {
+      arch.addBox(side * (halfW + 0.03), y, speakerZ, 0.06, 0.12, 0.16, darkMetalMat);
       arch.addBox(speakerX, y, speakerZ, 0.48, 0.74, 0.54, speakerMat);
       arch.addBox(speakerX, y, speakerZ - 0.31, 0.39, 0.63, 0.04, grilleMat, noShadow);
       for (const dy of [-0.14, 0.14]) arch.addBox(speakerX, y + dy, speakerZ - 0.378, 0.32, 0.035, 0.056, speakerMat, noShadow);
@@ -8068,11 +8095,15 @@ function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
   addCollider?.(SMALL_GATE_X - 0.31, SMALL_GATE_X + 0.31, wallStart, wallEnd);
 
   // C. 校园与东南校外建筑之间的隔离围墙（确保玩家不会误入“不是四中的建筑”）
-  const eastDivWall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.4, 54.0), wallMat);
-  eastDivWall.position.set(15.6, baseY + 1.2, 11.0);
-  eastDivWall.castShadow = true;
-  grp.add(eastDivWall);
-  addCollider?.(15.2, 16.0, -16.0, 38.0);
+  // 女厕外伸段两端各退 1.5m，短墙接到校外楼体西面，中段由楼体封边。
+  const annex = SANYA_COMPLEX.womensRestroom;
+  const offWest = 17.0, northEnd = annex.minZ - 1.5, southStart = annex.maxZ + 1.5;
+  for (const [z0, z1, turnZ] of [[-16, northEnd, northEnd - 0.21], [southStart, 38, southStart + 0.21]]) {
+    landmarkBox(grp, wallMat, 15.6, baseY + 1.2, (z0 + z1) / 2, 0.42, 2.4, z1 - z0, true);
+    landmarkBox(grp, wallMat, (15.81 + offWest) / 2, baseY + 1.2, turnZ, offWest - 15.81, 2.4, 0.42, true);
+    addCollider?.(15.2, 16.0, z0, z1);
+    addCollider?.(16.0, offWest, turnZ - 0.21, turnZ + 0.21);
+  }
 
   const trackSouthWall = new THREE.Mesh(new THREE.BoxGeometry(45.6, 2.2, 0.42), wallMat);
   trackSouthWall.position.set(38.2, baseY + 1.1, -17.0);
@@ -8092,7 +8123,7 @@ function buildPerimeterAndOffcampusMassing(parent, palette, { addCollider }) {
   const offCrown = new THREE.Mesh(new THREE.BoxGeometry(40.9, 0.8, 49.4), offcampusTopMat);
   offCrown.position.set(37.25, baseY + 28.4, 11.5);
   grp.add(offCrown);
-  addCollider?.(17.0, 57.5, -13.5, 36.5);
+  addCollider?.(offWest, 57.5, -13.5, 36.5);
 }
 
 export function buildSanyaSizhongBuildings(parent, { addCollider } = {}) {

@@ -70,6 +70,7 @@ export const COMPLEX_GATEWAY_SPEC = Object.freeze({
   southToeZ: 14.9, southWestX: -47.25, rampX: -41.95, southEastX: -40.75,
   endSteps: 5, wallStartZ: -2, aisleHalf: 3.25,
   sideStartZ: -6.4, sideEndZ: -2.2, pathHalf: 2.35,
+  eastWallStartZ: 2.0, eastSideEndZ: 1.85,
   sideRun: 2.05, sideSteps: 6, sideRise: 0.80, topLandingRun: 1.98,
 });
 
@@ -94,11 +95,13 @@ function gatewayGroundY(x, z) {
     return THREE.MathUtils.lerp(g.hallY, g.baseY, (z - g.southZ) / (g.southToeZ - g.southZ));
   }
   const dx = Math.abs(x - g.cx);
-  if (z >= g.wallStartZ && dx > g.aisleHalf) return null;
-  if (z >= g.sideStartZ && z <= g.sideEndZ && dx > g.pathHalf) {
+  const east = x > g.cx;
+  if (z >= (east ? g.eastWallStartZ : g.wallStartZ) && dx > g.aisleHalf) return null;
+  if (z >= g.sideStartZ && z <= (east ? g.eastSideEndZ : g.sideEndZ) && dx > g.pathHalf) {
     // 每级前缘做连续高度过渡，踏面保持定高；末级提早到顶，
     // 给半径 0.25m 的角色留出靠墙站稳的空间。
     const run = dx - g.pathHalf;
+    if (east && run >= g.topLandingRun) return g.hallY + g.sideRise;
     const tread = g.sideRun / g.sideSteps;
     const level = Math.min(g.sideSteps - 1, Math.floor(run / tread));
     const offset = run - level * tread;

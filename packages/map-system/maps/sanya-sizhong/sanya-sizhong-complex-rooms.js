@@ -126,9 +126,9 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
           const l = hinge === left ? hinge - 0.066 : hinge;
           const r = l + 0.066;
           if (double) {
-            box(frame, l, r, bottom, bottom + 0.13, back, tip);
-            box(frame, l, r, cap - 0.075, cap, back, tip);
-            for (const z of [back, tip - 0.065]) box(frame, l, r, bottom + 0.13, cap - 0.075, z, z + 0.065);
+            box(trim, l, r, bottom, bottom + 0.13, back, tip);
+            box(trim, l, r, cap - 0.075, cap, back, tip);
+            for (const z of [back, tip - 0.065]) box(trim, l, r, bottom + 0.13, cap - 0.075, z, z + 0.065);
             panel(glass, true, l + 0.033, back + 0.065, tip - 0.065, bottom + 0.13, cap - 0.075);
           } else {
             box(blue, l, r, bottom, cap, back, tip);
@@ -185,24 +185,24 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
   const northOpenings = new Map([
     [rooms.deyu, [
       entry(-38.8, -37.2, 'blue', rooms.deyu.label),
-      win(-36.8, -34.2, 2.52, 4.18, 3, glass, true),
+      win(-36.75, -34.15, 2.52, 4.18, 3, glass, true),
     ]],
     [rooms.peOffice, [
-      entry(-32.325, -30.675, 'blue', rooms.peOffice.label),
-      win(-30.05, -27.05, 2.56, 4.17),
+      entry(-33.05, -31.45, 'blue', rooms.peOffice.label),
+      win(-31.0, -28.65, 2.56, 4.17),
     ]],
     [rooms.dance, [
-      entry(-20, -18, 'dance', rooms.dance.label, 0.10),
-      win(-17.5, -13, 1.96, 4.22, 4),
+      entry(-21.2, -19.2, 'dance', rooms.dance.label, 0.10),
+      win(-18.65, -10.40, floorY + 0.12, 4.22, 5),
     ]],
     [rooms.library, [
-      win(-11.92, -8.85, 2.03, 4.20, 3),
-      entry(-8.5, -6.3, 'library', rooms.library.label, 0.10),
-      win(-5.95, -2.88, 2.03, 4.20, 3),
+      win(-9.25, -4.95, 2.03, 4.20, 3),
+      entry(-4.5, -2.3, 'library', rooms.library.label, 0.10),
+      win(-1.85, 2.45, 2.03, 4.20, 3),
     ]],
     [rooms.mensRestroom, [
-      entry(3.625, 5.275, 'open', rooms.mensRestroom.label),
-      win(6.38, 11.08, 3.47, 4.28, 4, frosted),
+      entry(8.8, 10.2, 'open', rooms.mensRestroom.label),
+      win(11.0, 11.58, 3.47, 4.24, 1, frosted),
     ]],
   ]);
   const row = Object.values(rooms);
@@ -216,6 +216,19 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
   const { maxZ: south, minX: west } = rooms.deyu;
   const east = rooms.mensRestroom.maxX;
   const north2 = c.corridor2F.maxZ;
+  const upperLights = [];
+  // 按室内净宽、净深均分灯位，窄厕一列、办公室两列、大开间四列。
+  function lightGrid(target, a, b, front, back, ceiling) {
+    const cols = Math.max(1, Math.round((b - a) / 3.2));
+    const rows = Math.max(1, Math.round((back - front) / 3.6));
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x = a + (i + 0.5) * (b - a) / cols;
+        const z = front + (j + 0.5) * (back - front) / rows;
+        target.push({ position: [x, ceiling - 0.035, z], scale: [0.86, 0.07, 0.54] });
+      }
+    }
+  }
   // 相邻房间只砌一道中心分隔墙，端头与整排前后墙在内皮处对接。
   for (const room of row.slice(1)) {
     const x = room.minX;
@@ -237,50 +250,45 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
     if (stair) continue;
 
     const high = room === rooms.deyu || room === rooms.mensRestroom;
-    const spans = room === rooms.peOffice || room === rooms.deyu ? 2 : 3;
+    const spans = room === rooms.mensRestroom ? 1 : room === rooms.peOffice || room === rooms.deyu ? 2 : 4;
     const southWindows = bays(room, spans, high ? 3.40 : 2.65, 4.25,
       room === rooms.mensRestroom ? frosted : glass);
     facade(false, a, b, south, floorY, underside, southWindows, addBlock1F, c.maxZ - south);
     facade(false, a, b, south, y2, y3 - slabDepth, bays(room, spans, 5.94, 7.64), addBlock2F, c.maxZ - south);
-    for (const z of [4.4, 7.5, 10.6]) {
-      for (const x of [a + (b - a) * 0.28, b - (b - a) * 0.28]) {
-        lights.push({ position: [x, underside - 0.035, z], scale: [0.86, 0.07, 0.54] });
-      }
-    }
+    const right = b === east ? b : b - half;
+    lightGrid(lights, a + half, right, room.minZ + wallDepth, south, underside);
+    lightGrid(upperLights, a + half, right, north2 + wallDepth, south, y3 - slabDepth);
   }
 
   // 德育室紧接党建墙背侧；男厕东墙的北段与女厕入口墙共用。
   facade(true, rooms.deyu.minZ + wallDepth, south, west - half, floorY, underside, [], addBlock1F);
   facade(true, annex.maxZ, c.maxZ, east, floorY, underside,
-    [win(5.05, 8.03, 3.47, 4.24, 3, frosted), win(8.80, 11.74, 3.47, 4.24, 3, frosted)], addBlock1F);
+    [win(10.0, 12.2, 3.47, 4.24, 2, frosted)], addBlock1F);
   for (const x of [west + 0.02, east]) {
     // 西侧靠近门厅柱帽，外表面退到 -39.38；南端不越过公告栏与空调背面。
     const slots = [win(3.28, 5.62, 5.98, 7.62), win(6.33, 8.84, 5.98, 7.62), win(9.65, 11.86, 5.98, 7.62)];
     facade(true, north2 + wallDepth, south, x, y2, y3 - slabDepth, slots, addBlock2F);
   }
 
-  // 入口墙、端墙、顶盖外边界共用女厕轮廓，东面止于 X=14.5。
+  // 女厕西墙仅在走廊开门，门南至外伸段末端整段实砌。
   const { minZ, maxZ, minX, maxX } = annex;
   const highPane = (a, b) => win(a, b, 3.48, 4.27, 2, frosted);
   facade(true, minZ, maxZ, minX, floorY, underside,
     [entry(-1.60, 0.20, 'open', annex.label, 0.10)], addBlock1F);
   facade(true, minZ + wallDepth, maxZ - wallDepth, maxX - wallDepth, floorY, underside,
-    [highPane(-1.67, -0.08), highPane(0.48, 2.18)], addBlock1F);
+    [highPane(-1.4, 1.0), highPane(2.4, 4.8), highPane(6.2, 8.6)], addBlock1F);
   for (const z of [minZ, maxZ - wallDepth]) {
-    facade(false, minX + wallDepth, maxX, z, floorY, underside, [highPane(12.32, 14.15)], addBlock1F);
+    facade(false, minX + wallDepth, maxX, z, floorY, underside, [highPane(minX + 0.65, maxX - 0.65)], addBlock1F);
   }
   const privacy = (a, b, z0, z1) => {
     box(white, a, b, floorY, floorY + 2.22, z0, z1);
     addBlock1F(a, b, z0, z1);
   };
-  // 男厕在入口正对侧遮视线，东端折入室内；门垛以东绕行净深 1.40m。
-  privacy(3.01, 5.275, 3.40, 3.58);
-  privacy(5.095, 6.21, 3.58, 3.76);
-  privacy(3.01, 3.19, 3.58, 4.65);
-  privacy(13.62, 13.80, minZ + wallDepth, 0.26);
-  for (const z of [-0.94, 1.58]) {
-    lights.push({ position: [13.02, underside - 0.035, z], scale: [0.64, 0.07, 0.44] });
-  }
+  // 男厕入口内净深 1.42m，沿折墙东侧留 1.38m；女厕从挡墙西侧 1.42m 通道南行。
+  privacy(rooms.mensRestroom.minX + half, 10.42, 3.60, 3.78);
+  privacy(10.24, 10.42, 3.78, 4.56);
+  privacy(13.40, 13.58, minZ + wallDepth, 0.42);
+  lightGrid(lights, minX + wallDepth, maxX - wallDepth, minZ + wallDepth, maxZ - wallDepth, underside);
 
   // 整层板只铺到梯口；南端补窗台下的窄条，井中绝不铺贯通楼板。
   const slab = (x0, x1, z0, z1, top) => box(white, x0, x1, top - slabDepth, top, z0, z1);
@@ -294,7 +302,7 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       start = r;
     }
     slab(start, east, north2, c.maxZ, top);
-    // 外伸女厕屋面已占用 2F 东南角 60cm。
+    // 二层东缘从女厕顶盖的南端接续，三层仍从走廊南缘起铺。
     slab(east, c.maxX, top === y2 ? annex.maxZ : north2, c.maxZ, top);
   }
 
@@ -338,8 +346,10 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
       box(granite, room.minX - 0.13, room.minX + 0.13, underside - 0.26, underside,
         sectionAt(room.minX).north, corridor1F.maxZ);
     }
-    const pitch = (room.maxX - room.minX) / 2;
-    for (const x of [room.minX + pitch / 2, room.maxX - pitch / 2]) {
+    const count = Math.max(1, Math.round((room.maxX - room.minX) / 3));
+    const pitch = (room.maxX - room.minX) / count;
+    for (let i = 0; i < count; i++) {
+      const x = room.minX + pitch * (i + 0.5);
       const { left, right, lightZ } = sectionAt(x);
       // 整根灯槽留在本段，灯端到转角至少 4cm。
       const lightX = THREE.MathUtils.clamp(x, left + 0.96, right - 0.96);
@@ -357,6 +367,7 @@ export function buildComplexRooms(group, interior1F, mats, { addBlock1F, addBloc
   buildCorridorFans(group, sections, y3 - slabDepth, mats);
   const unit = new THREE.BoxGeometry();
   addInstancedBatch(interior1F, 'Complex_CeilingLights1F', unit, lamp, lights);
+  addInstancedBatch(group, 'Complex_CeilingLights2F', unit, lamp, upperLights);
   for (const [mat, items] of boxes) {
     addInstancedBatch(group, 'Complex_WallsAndFrames_' + mat.id, unit, mat, items,
       { castShadow: true, receiveShadow: true });
