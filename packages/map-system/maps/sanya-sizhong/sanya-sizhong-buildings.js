@@ -41,7 +41,7 @@ const TEACHING_EAST_WINDOWS_2F = Object.freeze([
 const TEACHING_HALL_WINDOW_3F = Object.freeze({ minZ: -16.05, maxZ: -11.85, sill: 8.83, head: 11.39 });
 const TEACHING_EAST_WINDOWS_3F = Object.freeze(TEACHING_EAST_WINDOWS_2F.map(({ minZ, maxZ, sill, head }) =>
   ({ minZ, maxZ, sill: sill + 3.35, head: head + 3.35 })));
-const TEACHING_BRIDGE_ENTRY = Object.freeze({ minZ: -2.00, maxZ: 0.80, head: SANYA_COMPLEX.gatewayCeiling2FY });
+const TEACHING_BRIDGE_ENTRY = Object.freeze({ minZ: -2.00, maxZ: SANYA_COMPLEX.corridor2F.maxZ, head: SANYA_COMPLEX.gatewayCeiling2FY });
 
 function makeSignDataTexture(w, h, drawFn) {
   let data = new Uint8Array(w * h * 4);
@@ -2513,12 +2513,26 @@ function buildTeachingGirlsRestroom({
 }
 
 function buildTeachingOffice({
-  interior, floorY, ceilingY, wallX, wallZ, box, collider, illustratedFace, second, third, eastX, eastX0, eastX1,
+  interior, floorY, ceilingY, wallX, wallZ, box, collider, illustratedFace, second, eastX, eastX0, eastX1,
   wall, glass, steel, darkGreen, grille, doorWood, officeDoorCarve,
-}) {
-  // 办公室北面开门，西侧与走廊分隔，后区保留内部通道。
-  const officeZ = second && !third ? 1.0 : -1.6;
-  wallX(eastX, officeZ, 16.4);
+}, beamGrid) {
+  // 二、三层北墙外皮与综合楼南排齐平，墙中心向室内偏半个墙厚。
+  const officeZ = second ? SANYA_COMPLEX.corridor2F.maxZ + 0.07 : -1.6;
+  const wallHead = second ? ceilingY - 0.30 : ceilingY;
+  wallX(eastX, officeZ, 16.4, floorY, wallHead);
+  if (second) {
+    // 两面墙先砌到梁底，梁间按东翼柱网补到板底，避免墙顶露出上层地砖。
+    const fillBetweenBeams = (build, axis, start, end, centers) => {
+      for (const center of centers) {
+        if (center <= start || center >= end) continue;
+        build(axis, start, center - 0.09, wallHead, ceilingY - 0.12, wall, false);
+        start = center + 0.09;
+      }
+      build(axis, start, end, wallHead, ceilingY - 0.12, wall, false);
+    };
+    fillBetweenBeams(wallX, eastX, officeZ, 16.4, beamGrid.zs);
+    fillBetweenBeams(wallZ, officeZ, eastX0, eastX1, beamGrid.postXs);
+  }
   wallZ(6.5, eastX0, -53.0);
   wallZ(6.5, -51.6, eastX1);
   // 办公室北墙按实拍顺序分成双单门、双大窗和连续墙垛。
@@ -2533,13 +2547,13 @@ function buildTeachingOffice({
   for (const [x0, x1] of [
     [eastX0, -57.65], [-56.65, -56.43], [-54.85, -54.15],
     [-51.85, -50.70], [-49.70, eastX1],
-  ]) wallZ(officeZ, x0, x1);
+  ]) wallZ(officeZ, x0, x1, floorY, wallHead);
 
   const officeSillY = floorY + 1.15;
   const officeHeadY = floorY + 2.68;
   for (const { x0, x1 } of officeWindows) {
     wallZ(officeZ, x0, x1, floorY, officeSillY, wall, true);
-    wallZ(officeZ, x0, x1, officeHeadY, ceilingY, wall, false);
+    wallZ(officeZ, x0, x1, officeHeadY, wallHead, wall, false);
     const midX = (x0 + x1) * 0.5;
     const transomY = officeHeadY - 0.48;
     const outerFrameZ = officeZ - 0.12;
@@ -2578,14 +2592,16 @@ function buildTeachingOffice({
     }
     box(darkGreen, (x0 + x1) * 0.5, floorY + 2.94, officeZ,
       x1 - x0, 0.04, 0.05, false);
-    wallZ(officeZ, x0, x1, floorY + 2.96, ceilingY, wall, false);
+    wallZ(officeZ, x0, x1, floorY + 2.96, wallHead, wall, false);
     for (const x of [x0 + 0.035, x1 - 0.035, (x0 + x1) * 0.5]) {
       box(steel, x, (transomLowY + transomHighY) * 0.5, officeZ - 0.12,
         0.035, transomHighY - transomLowY, 0.04, false);
     }
+    // 上层横杆贴在竖杆内侧，两层钢件只在接头相接。
+    const barZ = officeZ - (second ? 0.0875 : 0.105);
     for (const y of [transomLowY + 0.025, transomHighY - 0.025,
       (transomLowY + transomHighY) * 0.5]) {
-      box(steel, (x0 + x1) * 0.5, y, officeZ - 0.105,
+      box(steel, (x0 + x1) * 0.5, y, barZ,
         x1 - x0 - 0.07, 0.035, 0.025, false);
     }
     addNoticeFace(interior, grille, (x0 + x1) * 0.5, floorY + 2.585,
@@ -2601,7 +2617,7 @@ function buildTeachingOffice({
       floorY + 1.08, leafZ, 0.70, 1.82, faceSide > 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   for (const x of [-57.15, -50.20]) {
-    illustratedFace(x, 3.16, officeZ - 0.12, 0.62, 0.20, (ctx, w, h) => {
+    illustratedFace(x, second ? 3.10 : 3.16, officeZ - 0.12, 0.62, 0.20, (ctx, w, h) => {
       ctx.fillStyle = '#fbfaf4'; ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = '#24564a'; ctx.lineWidth = Math.max(2, Math.round(h * 0.06));
       ctx.strokeRect(3, 3, w - 6, h - 6);
@@ -2809,8 +2825,8 @@ function buildTeachingUpperFurniture({ interior, floorY, collider, steel, granit
   };
   for (const side of [-1, 1]) {
     const x = side < 0 ? -58.43 : -49.05;
-    for (const z of [2.4, 3.6, 4.8, 8.3, 9.5]) cabinet(x, z, -side * Math.PI / 2);
-    for (const z of [1.50, 4.30, 9.00, 12.20]) {
+    for (const z of [3.60, 4.80, 8.30, 9.50, 10.70]) cabinet(x, z, -side * Math.PI / 2);
+    for (const z of [4.55, 8.55, 11.35, 14.00]) {
       const deskX = -53.75 + side * 2.45;
       table(deskX, z, 1.65, 0.80, oak, walnut, 0.085);
       piece(walnut, deskX + side * 0.44, 0.36, z, 0.42, 0.69, 0.51);
@@ -3053,10 +3069,10 @@ function buildTeachingUpperSigns({ interior, floorY, box, collider, illustratedF
     ctx.strokeStyle = gold; ctx.lineWidth = 6; ctx.strokeRect(7, 7, w - 14, h - 14);
     ctx.lineWidth = 2; ctx.strokeRect(15, 15, w - 30, h - 30);
   };
-  // 区域①北向立牌和两只白盆，最北端止于连廊口以南。
-  box(steel, -53.20, floorY + 0.04, -1.98, 0.78, 0.08, 0.32);
-  box(red, -53.20, floorY + 0.90, -1.98, 0.78, 1.64, 0.055);
-  illustratedFace(-53.20, 0.90, -2.024, 0.76, 1.62, (ctx, w, h) => {
+  // 立牌和两只白盆靠办公室窗下摆放，避开两侧门洞和连廊通行带。
+  box(steel, -53.20, floorY + 0.04, 1.82, 0.78, 0.08, 0.32);
+  box(red, -53.20, floorY + 0.90, 1.82, 0.78, 1.64, 0.055);
+  illustratedFace(-53.20, 0.90, 1.776, 0.76, 1.62, (ctx, w, h) => {
     frame(ctx, w, h, crimson);
     print(ctx, '三亚市第四中学', w / 2, h * 0.12, 24, cream);
     const lines = third ? ['高三冲刺', '逐梦高考'] : ['心怀梦想', '笃行致远'];
@@ -3066,20 +3082,20 @@ function buildTeachingUpperSigns({ interior, floorY, box, collider, illustratedF
     ctx.fillStyle = gold; ctx.fillRect(w * 0.25, h * 0.66, w * 0.50, 3);
     print(ctx, '欢迎同学们', w / 2, h * 0.79, 32, cream);
   }, Math.PI);
-  collider(-53.59, -52.81, -2.14, -1.82);
+  collider(-53.59, -52.81, 1.66, 1.98);
   const leaves = [];
   for (const x of [-54.30, -52.10]) {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.39, 20), wall);
-    pot.position.set(x, floorY + 0.195, -1.95);
+    pot.position.set(x, floorY + 0.195, 1.85);
     interior.add(pot);
     for (let i = 0; i < 9; i++) {
       const a = i * Math.PI / 4, r = i ? 0.10 : 0, h = i ? 0.29 + 0.04 * (i % 2) : 0.41;
       leaves.push({
-        position: [x + r * Math.cos(a), floorY + 0.36 + h, -1.95 + r * Math.sin(a)],
+        position: [x + r * Math.cos(a), floorY + 0.36 + h, 1.85 + r * Math.sin(a)],
         scale: [0.075, h, 0.058], rotation: [0, -a, i ? -0.29 : 0],
       });
     }
-    collider(x - 0.19, x + 0.19, -2.14, -1.76);
+    collider(x - 0.19, x + 0.19, 1.66, 2.04);
   }
   addInstancedBatch(interior, prefix + 'PottedLeaves', new THREE.SphereGeometry(1, 10, 7),
     makeMat({ color: 0x42865c, roughness: 0.89 }), leaves, { receiveShadow: false });
@@ -3178,7 +3194,7 @@ function buildTeachingUpperFloor(grp, level, blocks, { floorTex, wings, addCeili
 
   // 二楼党建办公室、三楼五班各自的南墙同时作为区域②北展墙。
   if (!third) wallZ(-16.55, -58.80, -48.75);
-  buildTeachingOffice(upper);
+  buildTeachingOffice(upper, wings.find(({ wing }) => wing === eastWing));
   const eastWindows = third ? TEACHING_EAST_WINDOWS_3F : TEACHING_EAST_WINDOWS_2F;
   const hallWindow = third ? TEACHING_HALL_WINDOW_3F : TEACHING_HALL_WINDOW;
   let eastCursor = -27.80;
@@ -3191,12 +3207,14 @@ function buildTeachingUpperFloor(grp, level, blocks, { floorTex, wings, addCeili
   wallX(-48.68, hallWindow.minZ, hallWindow.maxZ, hallWindow.head, ceilingY, wall, false);
   collider(-48.78, -48.42, hallWindow.minZ, hallWindow.maxZ);
   wallX(-48.68, hallWindow.maxZ, t.middleStair.minZ);
-  // 梯井端墙已盖到 -7.53，保留原碰撞边界。三层过梁上方 12cm 由顶板封至 11.70m。
+  // 二层北端避开退台防坠网，三层按连廊全宽开洞。梯井端墙已盖到 -7.53。
+  const openMinZ = third ? SANYA_COMPLEX.corridor3F.minZ : entry.minZ;
+  const openMaxZ = third ? SANYA_COMPLEX.corridor3F.maxZ : entry.maxZ;
   const lintelTop = ceilingY - 0.12;
-  wallX(-48.68, t.middleStair.maxZ + 0.07, entry.minZ, floorY, lintelTop, wall, false);
-  collider(-48.76, -48.60, t.middleStair.maxZ, entry.minZ);
-  wallX(-48.68, entry.minZ, entry.maxZ, third ? floorY + 2.65 : entry.head, lintelTop, wall, false);
-  wallX(-48.68, entry.maxZ, 16.40, floorY, lintelTop);
+  wallX(-48.68, t.middleStair.maxZ + 0.07, openMinZ, floorY, lintelTop, wall, false);
+  collider(-48.76, -48.60, t.middleStair.maxZ, openMinZ);
+  wallX(-48.68, openMinZ, openMaxZ, third ? floorY + 2.65 : entry.head, lintelTop, wall, false);
+  wallX(-48.68, openMaxZ, 16.40, floorY, lintelTop);
   box(wall, -48.595, (floorY + wallTop) / 2, -27.91, 0.05, wallTop - floorY, 0.40);
   wallX(-44.50, -45.82, t.northStair.minZ);
   wallX(-44.50, t.northStair.maxZ, -27.95);
@@ -3277,10 +3295,7 @@ function buildTeachingUpperFloor(grp, level, blocks, { floorTex, wings, addCeili
   collider(-69.50, -44.50, -46.00, -45.82);
   collider(-69.40, -48.60, 16.39, 16.56);
   collider(-48.60, -44.45, -28.15, -27.68);
-  if (!third) {
-    collider(-48.60, -39.50, -2.25, -2.03);
-    collider(-48.60, -47.25, TEACHING_BRIDGE_ENTRY.maxZ, SANYA_COMPLEX.corridor2F.maxZ);
-  }
+  if (!third) collider(-48.60, -39.50, -2.25, -2.03);
   return interior;
 }
 
@@ -5021,7 +5036,6 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, addL
   // --- A. 综合楼西端穿楼大门洞（X: -48.5 .. -39.5，宽 9.0m；Z: -6.8 .. +13.2，深 20.0m） ---
   const g = COMPLEX_GATEWAY_SPEC;
   const { cx: gwCx, northZ, southZ, wallStartZ, ceilingY: soffitY } = g;
-  const galleryY = SANYA_TEACHING.floorYs[1];
   const { minZ: openingNorthZ, maxZ: openingSouthZ } = TEACHING_BRIDGE_ENTRY;
   const upperNorthZ = SANYA_COMPLEX.corridor3F.minZ;
   const gwCz = (upperNorthZ + southZ) / 2;
@@ -5054,9 +5068,6 @@ function buildComplexGatewayAndUnifiedRoofs(parent, palette, { addCollider, addL
       pierBase(left, right, galleryNorthZ, pierStartZ, columnTop, 4.96);
     } else {
       pierBase(left, right, galleryNorthZ, wallStartZ, soffitY, 4.96);
-      const endZ = SANYA_COMPLEX.corridor2F.maxZ;
-      landmarkBox(grp, graniteMat, x, (galleryY + pierHeadY) / 2, (openingSouthZ + endZ) / 2,
-        pierW, pierHeadY - galleryY, endZ - openingSouthZ, true).name = 'Gateway_UpperNorthPier';
     }
     const px = gwCx + side * 4.16;
     const topY = g.hallY + g.sideRise;
