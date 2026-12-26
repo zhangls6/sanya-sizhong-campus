@@ -30,6 +30,10 @@ import { getSanyaTeachingGroundY } from './sanya-sizhong-teaching.js';
 
 // 花架地台的模型与脚下高度采样共用同一外轮廓。
 export const TEACHING_PAVILION_DECK = { x: -45.90, z: -22.0, width: 4.0, depth: 7.0, height: 0.10 };
+// 书法角红砖地台与模型、脚下采样共用同一组精确外轮廓。
+export const CULTURE_CORNER_DECK = Object.freeze({
+  minX: -55.12, maxX: -50.80, minZ: 29.88, maxZ: 33.72, topY: 0.30,
+});
 
 // 北门建筑、两侧围墙与连续通行面共用同一组世界坐标，北为 -Z。
 export const MAIN_GATE_SPEC = Object.freeze({
@@ -787,6 +791,17 @@ export function buildSanyaSizhongSurroundings(parent, { addCollider } = {}) {
     if (dx * dx + dz * dz <= 22.5 ** 2) return turfY;
     if (wx >= -39.6 && wx <= -30.4 && wz >= -19.5 && wz <= -7.8) return sportsY + 0.055;
     if (wx >= -37.1 && wx <= 10.5 && wz >= 15.2 && wz <= 30.4) return sportsY + 0.055;
+    // 书法角红砖台比小门广场高 0.14m，外缘 0.18m 内连续过渡，避免角色脚下突跳。
+    const cultureDeck = CULTURE_CORNER_DECK;
+    const cultureCx = (cultureDeck.minX + cultureDeck.maxX) * 0.5;
+    const cultureCz = (cultureDeck.minZ + cultureDeck.maxZ) * 0.5;
+    const cultureEdge = Math.max(
+      Math.abs(wx - cultureCx) - (cultureDeck.maxX - cultureDeck.minX) * 0.5,
+      Math.abs(wz - cultureCz) - (cultureDeck.maxZ - cultureDeck.minZ) * 0.5,
+    );
+    if (cultureEdge <= 0) return cultureDeck.topY;
+    const cultureGround = sampleCompiledY(wx, wz);
+    if (cultureEdge < 0.18) return THREE.MathUtils.lerp(cultureDeck.topY, cultureGround, cultureEdge / 0.18);
     // 仅在亭子外缘的 18cm 内过渡，避开北侧值班亭、东侧树池和南侧教学楼台阶。
     const deck = TEACHING_PAVILION_DECK;
     const edge = Math.max(Math.abs(wx - deck.x) - deck.width / 2, Math.abs(wz - deck.z) - deck.depth / 2);
